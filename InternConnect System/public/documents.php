@@ -93,7 +93,7 @@ function handleDocumentUpload($field, $upload_dir, $user_id, $type) {
             $stmt = $pdo->prepare("INSERT INTO documents (student_id, document_type, file_path) VALUES (?, ?, ?)");
         }
         
-        return $stmt->execute([$filename, $user_id, $type]);
+        return $stmt->execute(str_starts_with($stmt->queryString, "INSERT") ? [$user_id, $type, $filename] : [$filename, $user_id, $type]);
     }
     
     $_SESSION['error'] = "Error saving file";
@@ -405,7 +405,7 @@ function handleDocumentUpload($field, $upload_dir, $user_id, $type) {
                     </a>
                 </li>
                 <li class="nav-item mt-3">
-                    <a href="login.php" class="nav-link logout-link">
+                    <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>
@@ -425,7 +425,7 @@ function handleDocumentUpload($field, $upload_dir, $user_id, $type) {
                         <li><a class="dropdown-item" href="profile.php">Profile</a></li>
                         <li><a class="dropdown-item" href="#">Settings</a></li>
                         <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item text-danger" href="login.php">Logout</a></li>
+                        <li><a class="dropdown-item text-danger" href="logout.php">Logout</a></li>
                     </ul>
                 </div>
             </div>

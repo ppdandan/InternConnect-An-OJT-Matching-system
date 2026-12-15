@@ -45,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
                 
             case 'get_department_reports':
                 // First get the coordinator's department
-                $stmt = $pdo->prepare("SELECT department FROM coordinators WHERE coordinator_id = ?");
+                $stmt = $pdo->prepare("SELECT program AS department FROM users WHERE id = ?");
                 $stmt->execute([$coordinator_id]);
                 $coordinator = $stmt->fetch(PDO::FETCH_ASSOC);
                 
@@ -57,8 +57,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
                 // Get all reports from coordinators in the same department
                 $stmt = $pdo->prepare("SELECT cr.*, c.name as coordinator_name 
                                       FROM coordinator_reports cr
-                                      JOIN coordinators c ON cr.coordinator_id = c.coordinator_id
-                                      WHERE c.department = ? AND cr.coordinator_id != ?
+                                      JOIN users c ON cr.coordinator_id = c.id
+                                      WHERE cr.status != 'draft' AND c.program = ? AND cr.coordinator_id != ?
                                       ORDER BY cr.submission_date DESC");
                 $stmt->execute([$coordinator['department'], $coordinator_id]);
                 $reports = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -76,7 +76,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
     }
 }
 
-// Handle POST requests (create/update/delete)
+if (str_starts_with($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) {
+    $_POST = json_decode(file_get_contents('php://input'), true) ?: [];
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     header('Content-Type: application/json');
     
@@ -161,7 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 ]);
                 
                 if ($stmt->rowCount() === 0) {
-                    $pdo->rollBack();
+                    if ($pdo->inTransaction()) $pdo->rollBack();
                     echo json_encode(['success' => false, 'error' => 'Report not found or update failed']);
                     exit;
                 }
@@ -179,7 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $pdo->beginTransaction();
                 
                 // First delete attachments
-                $stmt = $pdo->prepare("DELETE FROM report_attachments WHERE report_id = ?");
+                $stmt = $pdo->prepare("DELETE FROM report_attachments WHERE report_id = ? AND report_id IN (SELECT report_id FROM coordinator_reports WHERE coordinator_id = ".(int)$coordinator_id.")");
                 $stmt->execute([$_POST['report_id']]);
                 
                 // Then delete the report
@@ -196,7 +198,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 exit;
         }
     } catch (Exception $e) {
-        $pdo->rollBack();
+        if ($pdo->inTransaction()) $pdo->rollBack();
         echo json_encode(['success' => false, 'error' => 'Database error: ' . $e->getMessage()]);
         exit;
     }
@@ -601,7 +603,7 @@ $coordinator = $stmt->fetch(PDO::FETCH_ASSOC);
                     </a>
                 </li>
                 <li class="nav-item mt-3">
-                    <a href="login.php" class="nav-link logout-link">
+                    <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>
@@ -744,7 +746,7 @@ $coordinator = $stmt->fetch(PDO::FETCH_ASSOC);
 
 
     <script>
-        let currentCoordinatorId = 1; 
+        const currentCoordinatorId = <?= (int)$coordinator_id ?>; 
         let reportsData = [];
         
         document.addEventListener('DOMContentLoaded', function() {
@@ -776,7 +778,7 @@ $coordinator = $stmt->fetch(PDO::FETCH_ASSOC);
         
         async function loadReports() {
             try {
-                const response = await fetch('api/reports.php?action=get_reports&coordinator_id=' + currentCoordinatorId);
+                const response = await fetch('coordinator-reports.php?action=get_reports&coordinator_id=' + currentCoordinatorId);
                 
                 if (!response.ok) {
                     throw new Error('Network response was not ok');
@@ -802,7 +804,7 @@ $coordinator = $stmt->fetch(PDO::FETCH_ASSOC);
         
         async function loadDepartmentReports() {
             try {
-                const response = await fetch('api/reports.php?action=get_department_reports&coordinator_id=' + currentCoordinatorId);
+                const response = await fetch('coordinator-reports.php?action=get_department_reports&coordinator_id=' + currentCoordinatorId);
                 const data = await response.json();
                 
                 if (data.error) {
@@ -896,7 +898,7 @@ $coordinator = $stmt->fetch(PDO::FETCH_ASSOC);
         async function deleteReport(reportId) {
             if (confirm('Are you sure you want to delete this report?')) {
                 try {
-                    const response = await fetch('api/reports.php', {
+                    const response = await fetch('coordinator-reports.php', {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
@@ -950,7 +952,7 @@ $coordinator = $stmt->fetch(PDO::FETCH_ASSOC);
             const action = isUpdate ? 'update_report' : 'create_report';
             
             try {
-                const response = await fetch('api/reports.php', {
+                const response = await fetch('coordinator-reports.php', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',

@@ -30,6 +30,11 @@ $user_avatar = "student-".$user_id.".jpg";
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['action'])) {
         try {
+            if ($_POST['action'] !== 'create') {
+                $owner = $pdo->prepare('SELECT id FROM journal_entries WHERE id=? AND user_id=?');
+                $owner->execute([$_POST['entry_id'] ?? 0,$user_id]);
+                if (!$owner->fetchColumn()) { http_response_code(404); exit; }
+            }
             switch ($_POST['action']) {
                 case 'create':
                     $stmt = $pdo->prepare("
@@ -528,7 +533,7 @@ unset($entry); // Break the reference
                     </a>
                 </li>
                 <li class="nav-item mt-3">
-                    <a href="login.php" class="nav-link logout-link">
+                    <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>
@@ -610,7 +615,7 @@ unset($entry); // Break the reference
                                 <div class="attachments mb-3">
                                     <h6 class="h6"><i class="fas fa-paperclip me-1"></i> Attachments:</h6>
                                     <?php foreach ($entry['attachments'] as $attachment): ?>
-                                        <a href="<?php echo htmlspecialchars($attachment['file_path']); ?>" class="badge attachment-badge" target="_blank">
+                                        <a href="attachment.php?kind=journal&id=<?= (int)$attachment['id'] ?>" class="badge attachment-badge" target="_blank">
                                             <i class="fas fa-file-pdf me-1"></i> <?php echo htmlspecialchars($attachment['file_name']); ?>
                                         </a>
                                     <?php endforeach; ?>

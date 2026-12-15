@@ -35,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['remove_bookmark'])) {
 // Get bookmarked companies with their details
 $stmt = $pdo->prepare("
     SELECT c.*, 
-           (SELECT COUNT(*) FROM internship_slots WHERE company_id = c.id AND available = 1) AS available_slots
+           c.slots_available AS available_slots
     FROM companies c
     JOIN bookmarks b ON c.id = b.company_id
     WHERE b.user_id = ?
@@ -52,7 +52,7 @@ foreach ($bookmarked_companies as &$company) {
     
     // Set default logo if not exists
     if (!isset($company['logo_url'])) {
-        $company['logo_url'] = 'assets/img/default-company.png';
+        $company['logo_url'] = 'assets/company_logos/default-company.png';
     }
 }
 unset($company);
@@ -409,7 +409,7 @@ unset($company);
                     </a>
                 </li>
                 <li class="nav-item mt-3">
-                    <a href="login.php" class="nav-link logout-link">
+                    <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>
@@ -474,7 +474,7 @@ unset($company);
                                     
                                     <div class="card-body">
                                         <div class="d-flex align-items-start">
-                                            <img src="<?php echo !empty($company['logo_url']) ? htmlspecialchars($company['logo_url']) : 'assets/img/default-company.png'; ?>" 
+                                            <img src="<?php echo !empty($company['logo_url']) ? htmlspecialchars($company['logo_url']) : 'assets/company_logos/default-company.png'; ?>" 
                                                  alt="<?php echo htmlspecialchars($company['name']); ?>" 
                                                  class="company-logo me-3">
                                             <div>
@@ -520,7 +520,7 @@ unset($company);
                                                 <i class="fas fa-eye me-1"></i> View Details
                                             </a>
                                             <?php if ($company['available_slots'] > 0): ?>
-                                                <a href="apply.php?company_id=<?php echo $company['id']; ?>" 
+                                                <a href="applications.php?company_id=<?php echo $company['id']; ?>" 
                                                    class="btn btn-sm btn-primary">
                                                     <i class="fas fa-edit me-1"></i> Apply Now
                                                 </a>

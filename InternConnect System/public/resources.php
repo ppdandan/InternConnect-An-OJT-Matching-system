@@ -657,7 +657,7 @@ if (isset($_SESSION['success_message'])) {
                                     <p class="card-text text-muted"><?php echo htmlspecialchars($resource['description']); ?></p>
                                 </div>
                                 <div class="card-footer bg-transparent">
-                                    <a href="<?php echo htmlspecialchars($resource['file_path']); ?>" class="btn btn-outline-primary w-100 mb-2" download>
+                                    <a href="attachment.php?kind=resource&id=<?= (int)$resource['id'] ?>" class="btn btn-outline-primary w-100 mb-2" download>
                                         <i class="fas fa-download me-2"></i> Download
                                     </a>
                                     <?php if ($role === 'coordinator'): ?>

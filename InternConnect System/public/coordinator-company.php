@@ -7,67 +7,12 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'coordinator') {
     exit;
 }
 
-// Database Configuration
-$db_host = 'localhost';
-$db_name = 'internconnect_db';
-$db_user = 'root';
-$db_pass = '';
-
-try {
-    $pdo = new PDO("mysql:host=$db_host;dbname=$db_name", $db_user, $db_pass);
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-    
-    $count = $pdo->query("SELECT COUNT(*) FROM companies")->fetchColumn();
-    if ($count == 0) {
-        $dummyCompanies = [
-            [
-                'name' => 'Tech Innovators Inc.',
-                'industry' => 'Information Technology',
-                'description' => 'Leading software development company specializing in AI solutions',
-                'slots_available' => 5,
-                'contact_email' => 'hr@techinnovators.com',
-                'status' => 'active'
-            ],
-            [
-                'name' => 'Green Energy Solutions',
-                'industry' => 'Renewable Energy',
-                'description' => 'Pioneers in solar and wind energy technologies',
-                'slots_available' => 3,
-                'contact_email' => 'interns@greenenergy.com',
-                'status' => 'active'
-            ],
-            [
-                'name' => 'Global Finance Corp',
-                'industry' => 'Financial Services',
-                'description' => 'International banking and financial services provider',
-                'slots_available' => 2,
-                'contact_email' => 'recruitment@gfc.com',
-                'status' => 'active'
-            ]
-        ];
-        
-        $stmt = $pdo->prepare("INSERT INTO companies 
-            (name, industry, description, slots_available, contact_email, status) 
-            VALUES (?, ?, ?, ?, ?, ?)");
-        
-        foreach ($dummyCompanies as $company) {
-            $stmt->execute([
-                $company['name'],
-                $company['industry'],
-                $company['description'],
-                $company['slots_available'],
-                $company['contact_email'],
-                $company['status']
-            ]);
-        }
-    }
-} catch (PDOException $e) {
-    die("Database connection failed: " . $e->getMessage());
-}
+$pdo = getDBConnection();
 
 // Handle form submissions
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['add_company'])) {
+        $pdo->beginTransaction();
         $stmt = $pdo->prepare("INSERT INTO companies 
             (name, industry, description, slots_available, contact_email, status) 
             VALUES (?, ?, ?, ?, ?, ?)");
@@ -79,6 +24,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_POST['contact_email'],
             $_POST['status'] ?? 'active'
         ]);
+        $companyId = $pdo->lastInsertId();
+        $pdo->prepare("INSERT INTO positions(company_id,title,description) VALUES (?,?,?)")
+            ->execute([$companyId, $_POST['industry'].' internship', $_POST['description']]);
+        $pdo->commit();
     } elseif (isset($_POST['update_company'])) {
         $stmt = $pdo->prepare("UPDATE companies SET 
             name=?, industry=?, description=?, slots_available=?, 
@@ -98,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Handle delete action
 if (isset($_GET['delete'])) {
-    $stmt = $pdo->prepare("DELETE FROM companies WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE companies SET status='inactive' WHERE id=?");
     $stmt->execute([$_GET['delete']]);
     header("Location: coordinator-company.php");
     exit;
@@ -405,7 +354,7 @@ $userData = $user->fetch(PDO::FETCH_ASSOC);
                     </a>
                 </li>
                 <li class="nav-item mt-3">
-                    <a href="login.php" class="nav-link logout-link">
+                    <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>

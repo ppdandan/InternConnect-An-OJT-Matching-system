@@ -25,18 +25,18 @@ $bookmarked = isset($_GET['bookmarked']) ? 1 : 0;
 
 // Main query with slot tracking
 $query = "SELECT c.*,
-          COALESCE(SUM(CASE WHEN s.available = 1 THEN s.total_slots ELSE 0 END), 0) AS available_slots,
-          COALESCE(SUM(s.total_slots), 0) AS total_slots,
+          c.slots_available AS available_slots,
+          c.slots_available AS total_slots,
           (SELECT COUNT(*) FROM bookmarks WHERE company_id = c.id AND user_id = :user_id) AS is_bookmarked
           FROM companies c
-          LEFT JOIN internship_slots s ON c.id = s.company_id
+          
           WHERE c.status = 'active'";
 
 $params = [':user_id' => $user_id];
 
 // Add filters
 if (!empty($specialization)) {
-    $query .= " AND c.specialization = :specialization";
+    $query .= " AND c.industry = :specialization";
     $params[':specialization'] = $specialization;
 }
 
@@ -108,10 +108,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 }
 $specializations = $pdo->query("
-    SELECT DISTINCT specialization 
+    SELECT DISTINCT industry AS specialization 
     FROM companies 
-    WHERE specialization IS NOT NULL 
-    AND specialization != ''
+    WHERE industry IS NOT NULL 
+    AND industry != ''
     AND status = 'active'
     ORDER BY specialization
 ")->fetchAll(PDO::FETCH_COLUMN);
@@ -507,7 +507,7 @@ $specializations = $pdo->query("
                     </a>
                 </li>
                 <li class="nav-item mt-3">
-                    <a href="login.php" class="nav-link logout-link">
+                    <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>
@@ -527,7 +527,7 @@ $specializations = $pdo->query("
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li><a class="dropdown-item" href="profile.php">Profile</a></li>
                         <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item text-danger" href="login.php">Logout</a></li>
+                        <li><a class="dropdown-item text-danger" href="logout.php">Logout</a></li>
                     </ul>
                 </div>
             </div>
@@ -643,7 +643,7 @@ $specializations = $pdo->query("
                                                         </p>
                                                         <div class="mb-2">
                                                             <strong>Specialization:</strong> 
-                                                            <?= htmlspecialchars($company['specialization'] ?? 'Not specified') ?>
+                                                            <?= htmlspecialchars($company['industry'] ?? 'Not specified') ?>
                                                         </div>
                                                         <div class="slots-info mb-2">
                                                             <?php if ($company['total_slots'] > 0): ?>
@@ -674,7 +674,7 @@ $specializations = $pdo->query("
                                                         <i class="fas fa-eye me-1"></i> View Details
                                                     </a>
                                                     <?php if ($company['available_slots'] > 0): ?>
-                                                        <a href="apply.php?company_id=<?= $company['id'] ?>" 
+                                                        <a href="applications.php?company_id=<?= $company['id'] ?>" 
                                                            class="btn btn-sm btn-primary">
                                                             <i class="fas fa-edit me-1"></i> Apply Now
                                                         </a>

@@ -2,7 +2,7 @@
 require_once __DIR__ . '/../config/config.php';
 secureSessionStart();
 
-if (!isset($_GET['type']) || !in_array($_GET['type'], ['resume', 'transcript'])) {
+if (!isset($_GET['type']) || !in_array($_GET['type'], ['resume', 'portfolio', 'transcript'])) {
     die("Invalid request");
 }
 
@@ -32,4 +32,4 @@ if ($document) {
     $_SESSION['error'] = "Document not found";
 }
 
-header("Location: profile.php");
+header("Location: documents.php");

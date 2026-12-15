@@ -124,7 +124,13 @@ $progress = [
     'accepted' => 0
 ];
 
-// NEW: Get OJT duration information
+$totals = $pdo->prepare("SELECT status, COUNT(*) FROM applications WHERE student_id=? GROUP BY status");
+$totals->execute([$user_id]);
+$counts = $totals->fetchAll(PDO::FETCH_KEY_PAIR);
+foreach (['submitted'=>'Application Sent','under_review'=>'Under Review','interview'=>'Interview Scheduled','accepted'=>'Accepted'] as $key=>$label) {
+    $progress[$key] = $counts[$label] ?? 0;
+}
+
 $ojt_info = [
     'start_date' => null,
     'end_date' => null,
@@ -164,8 +170,13 @@ try {
                 $ojt_info['start_date'] = $ojt_result['start_date'];
                 $ojt_info['end_date'] = $ojt_result['end_date'];
                 
-                // Calculate progress (same as before)
-                // ...
+                $start = new DateTimeImmutable($ojt_result['start_date']);
+                $end = new DateTimeImmutable($ojt_result['end_date']);
+                $duration = max(1, (int)$start->diff($end)->format('%r%a') + 1);
+                $elapsed = min($duration, max(0, (int)$start->diff(new DateTimeImmutable('today'))->format('%r%a')));
+                $ojt_info['days_completed'] = $elapsed;
+                $ojt_info['days_remaining'] = $duration - $elapsed;
+                $ojt_info['percentage_complete'] = round(100 * $elapsed / $duration);
             }
         }
     }
@@ -664,7 +675,7 @@ try {
                     </a>
                 </li>
                 <li class="nav-item mt-3">
-                    <a href="login.php" class="nav-link logout-link">
+                    <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>
@@ -839,10 +850,10 @@ try {
                                                 <i class="fas fa-ellipsis-v"></i>
                                             </button>
                                             <ul class="dropdown-menu dropdown-menu-end">
-                                                <li><a class="dropdown-item" href="apply.php?company_id=<?= $company['id'] ?>">Apply Now</a></li>
-                                                <li><a class="dropdown-item" href="company_details.php?id=<?= $company['id'] ?>">View Details</a></li>
+                                                <li><a class="dropdown-item" href="applications.php?company_id=<?= $company['id'] ?>">Apply Now</a></li>
+                                                <li><a class="dropdown-item" href="company_detail.php?id=<?= $company['id'] ?>">View Details</a></li>
                                                 <li><hr class="dropdown-divider"></li>
-                                                <li><a class="dropdown-item text-danger" href="bookmark_action.php?action=remove&company_id=<?= $company['id'] ?>">Remove Bookmark</a></li>
+                                                <li><form action="bookmark.php" method="post"><input type="hidden" name="company_id" value="<?= $company['id'] ?>"><button class="dropdown-item text-danger" name="remove_bookmark">Remove Bookmark</button></form></li>
                                             </ul>
                                         </div>
                                     </div>
@@ -881,7 +892,7 @@ try {
                                             <p class="small text-muted mb-1">
                                                 Applied <?= date('M j', strtotime($application['applied_date'])) ?>
                                             </p>
-                                            <a href="application_status.php?id=<?= $application['id'] ?>" class="btn btn-sm btn-outline-primary">
+                                            <a href="application-detail.php?id=<?= $application['id'] ?>" class="btn btn-sm btn-outline-primary">
                                                 View Status
                                             </a>
                                         </div>

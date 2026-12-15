@@ -322,7 +322,7 @@ if (!$coordinator) {
                     </a>
                 </li>
                 <li class="nav-item mt-3">
-                    <a href="login.php" class="nav-link logout-link">
+                    <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>
@@ -415,7 +415,7 @@ if (!$coordinator) {
                                         ($app['status'] == 'approved' ? 'success' : 'warning')
                                     ?>"><?= ucfirst($app['status']) ?></span>
                                     <div class="mt-1">
-                                        <a href="coordinator-applications.php?action=view&id=<?= $app['id'] ?>" class="btn btn-sm btn-outline-primary">View</a>
+                                        <a href="application-detail.php?id=<?= $app['id'] ?>" class="btn btn-sm btn-outline-primary">View</a>
                                     </div>
                                 </div>
                             </div>

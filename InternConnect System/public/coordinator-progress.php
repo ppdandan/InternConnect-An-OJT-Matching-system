@@ -26,16 +26,16 @@ $offset = ($page - 1) * $per_page;
 
 // Base query for student progress
 $query = "SELECT 
-            u.id as student_id,
+            u.id as student_id, c.id AS company_id,
             u.name as student_name,
             u.email as student_email,
             c.name as company_name,
             a.status as application_status,
             a.applied_date as date_applied, 
-            (SELECT COUNT(*) FROM journals j WHERE j.student_id = u.id) as journal_count,
-            (SELECT MAX(j.entry_date) FROM journals j WHERE j.student_id = u.id) as latest_entry_date
+            (SELECT COUNT(*) FROM journal_entries j WHERE j.user_id = u.id AND j.status='submitted') as journal_count,
+            (SELECT MAX(j.end_date) FROM journal_entries j WHERE j.user_id = u.id AND j.status='submitted') as latest_entry_date
           FROM users u
-          LEFT JOIN applications a ON u.id = a.student_id
+          LEFT JOIN applications a ON a.id = (SELECT MAX(latest.id) FROM applications latest WHERE latest.student_id=u.id)
           LEFT JOIN companies c ON a.company_id = c.id
           WHERE u.role = 'student'";
 
@@ -59,7 +59,7 @@ if (!empty($where)) {
     $query .= " AND " . implode(" AND ", $where);
 }
 
-$query .= " GROUP BY u.id ORDER BY u.name ASC LIMIT ? OFFSET ?";
+$query .= " ORDER BY u.name ASC LIMIT ? OFFSET ?";
 $params[] = $per_page;
 $params[] = $offset;
 
@@ -70,7 +70,7 @@ $students = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Get total count for pagination
 $count_query = "SELECT COUNT(DISTINCT u.id) FROM users u
-                LEFT JOIN applications a ON u.id = a.student_id
+                LEFT JOIN applications a ON a.id = (SELECT MAX(latest.id) FROM applications latest WHERE latest.student_id=u.id)
                 LEFT JOIN companies c ON a.company_id = c.id
                 WHERE u.role = 'student'";
 if (!empty($where)) {
@@ -390,7 +390,7 @@ $status_options = [
                     </a>
                 </li>
                 <li class="nav-item mt-3">
-                    <a href="login.php" class="nav-link logout-link">
+                    <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>
@@ -510,9 +510,9 @@ $status_options = [
                                                 <h6>Recent Journal Activity</h6>
                                                 <?php 
                                                 $journal_stmt = $pdo->prepare("
-                                                    SELECT entry_date, content 
-                                                    FROM journals 
-                                                    WHERE student_id = ? 
+                                                    SELECT end_date AS entry_date, content 
+                                                    FROM journal_entries 
+                                                    WHERE user_id = ? AND status='submitted' 
                                                     ORDER BY entry_date DESC 
                                                     LIMIT 2
                                                 ");
@@ -526,7 +526,7 @@ $status_options = [
                                                             <p class="mt-1 mb-0"><?= nl2br(htmlspecialchars(substr($journal['content'], 0, 150))) ?>...</p>
                                                         </div>
                                                     <?php endforeach; ?>
-                                                    <a href="coordinator-journal.php?student_id=<?= $student['student_id'] ?>" class="btn btn-sm btn-outline-primary mt-2">
+                                                    <a href="coordinator-student-detail.php?student_id=<?= $student['student_id'] ?>" class="btn btn-sm btn-outline-primary mt-2">
                                                         <i class="fas fa-eye me-1"></i> View All Entries
                                                     </a>
                                                 <?php else: ?>
@@ -543,7 +543,7 @@ $status_options = [
                                                     <i class="fas fa-envelope me-1"></i> Contact
                                                 </a>
                                                 <?php if (!empty($student['company_name'])): ?>
-                                                    <a href="coordinator-company-detail.php?id=<?= $student['company_id'] ?? '' ?>" class="btn btn-sm btn-outline-info">
+                                                    <a href="company_detail.php?id=<?= $student['company_id'] ?? '' ?>" class="btn btn-sm btn-outline-info">
                                                         <i class="fas fa-building me-1"></i> Company
                                                     </a>
                                                 <?php endif; ?>
