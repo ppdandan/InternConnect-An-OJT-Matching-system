@@ -8,10 +8,10 @@ $error = '';
 $success = '';
 $studentActive = 'active';
 $coordinatorActive = '';
-$mode = $_POST['mode'] ?? 'login';
+$mode = ($_GET['mode'] ?? '') === 'register' ? 'register' : 'login';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $mode = $_POST['mode'] ?? 'login';
+    $mode = ($_POST['mode'] ?? '') === 'register' ? 'register' : 'login';
 
     if ($mode === 'login') {
         $email = trim($_POST['email'] ?? '');
@@ -163,7 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 
     <form method="POST">
-      <input type="hidden" name="role" id="role-input" value="<?= $_POST['role'] ?? 'student' ?>">
+      <input type="hidden" name="role" id="role-input" value="<?= $coordinatorActive ? 'coordinator' : 'student' ?>">
       <input type="hidden" name="mode" id="mode-input" value="<?= $mode ?>">
 
       <?php if ($mode === 'register'): ?>
@@ -181,7 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <?php if ($mode === 'register'): ?>
         <div class="mb-3">
           <label for="program" class="form-label">Program</label>
-          <select class="form-select" name="program" required>
+          <select class="form-select" id="program" name="program" required>
             <option value="">Select Program</option>
             <option value="BSCS" <?= ($_POST['program'] ?? '') === 'BSCS' ? 'selected' : '' ?>>BSCS</option>
             <option value="BSIS" <?= ($_POST['program'] ?? '') === 'BSIS' ? 'selected' : '' ?>>BSIS</option>
@@ -212,9 +212,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       </button>
 
       <div class="text-center mt-3">
-        <button type="button" class="btn btn-link" onclick="toggleMode()">
+        <a class="btn btn-link" href="<?= $mode === 'register' ? 'login.php' : 'login.php?mode=register' ?>">
           <?= $mode === 'register' ? 'Already have an account? Login' : "Don't have an account? Register" ?>
-        </button>
+        </a>
       </div>
     </form>
   </div>
@@ -226,12 +226,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       event.target.classList.add('active');
     }
 
-    function toggleMode() {
-      const modeInput = document.getElementById('mode-input');
-      const currentMode = modeInput.value;
-      modeInput.value = currentMode === 'register' ? 'login' : 'register';
-      document.forms[0].submit();
-    }
   </script>
 </body>
 </html>

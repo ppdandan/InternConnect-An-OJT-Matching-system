@@ -1,0 +1,5 @@
+/InternConnect System/public/uploads/
+/InternConnect System/uploads/
+.env
+*.log
+.DS_Store

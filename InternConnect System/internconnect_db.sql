@@ -119,6 +119,9 @@ CREATE TABLE `users` (
   `name` varchar(100) DEFAULT NULL,
   `email` varchar(100) DEFAULT NULL,
   `password` varchar(255) DEFAULT NULL,
+  `program` varchar(100) DEFAULT NULL,
+  `otp_code` char(6) DEFAULT NULL,
+  `otp_expiration` datetime DEFAULT NULL,
   `role` enum('student','coordinator') NOT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
