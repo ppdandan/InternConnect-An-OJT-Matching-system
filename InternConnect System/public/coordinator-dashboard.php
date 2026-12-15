@@ -316,6 +316,7 @@ if (!$coordinator) {
                     </a>
                 </li>
                 <li class="nav-item">
+                    <a href="resources.php" class="nav-link"><i class="fas fa-book"></i> Resources</a>
                     <a href="coordinator-reports.php" class="nav-link">
                         <i class="fas fa-file-alt"></i>
                         <span>Reports</span>

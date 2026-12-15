@@ -1,0 +1,1 @@
+ALTER TABLE journal_entries ADD hours DECIMAL(7,2) NOT NULL DEFAULT 0;

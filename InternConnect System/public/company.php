@@ -713,6 +713,7 @@ $specializations = $pdo->query("
                     const bookmarkBtn = this.querySelector('.bookmark-btn');
                     
                     fetch('company.php', {
+                        headers: {'X-Requested-With': 'XMLHttpRequest'},
                         method: 'POST',
                         body: formData
                     })

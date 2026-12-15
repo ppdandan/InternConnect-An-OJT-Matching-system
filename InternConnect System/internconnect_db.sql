@@ -332,3 +332,4 @@ CREATE TABLE report_attachments (
  file_path VARCHAR(512), file_type VARCHAR(160), file_size INT,
  FOREIGN KEY(report_id) REFERENCES coordinator_reports(report_id) ON DELETE CASCADE
 );
+ALTER TABLE journal_entries ADD hours DECIMAL(7,2) NOT NULL DEFAULT 0;

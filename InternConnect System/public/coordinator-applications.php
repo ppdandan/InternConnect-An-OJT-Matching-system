@@ -553,7 +553,6 @@ function time_elapsed_string($datetime, $full = false) {
                                                             data-bs-target="#statusModal"
                                                             data-app-id="<?= $app['id'] ?>"
                                                             data-current-status="<?= $app['status'] ?>"
-                                                            data-bs-toggle="tooltip"
                                                             title="Update Status">
                                                         <i class="fas fa-edit"></i>
                                                         <span class="d-none d-md-inline">Update</span>

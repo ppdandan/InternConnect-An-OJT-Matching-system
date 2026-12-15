@@ -81,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <body>
   <div class="otp-container">
     <h4 class="mb-3">OTP Verification</h4>
-    <p class="text-muted">An OTP has been sent to your registered email.</p>
+    <p class="text-muted">Local demo only. Enter the code shown below.</p>
 
     <?php if ($error): ?>
       <div class="alert alert-danger"><?= htmlspecialchars($error) ?></div>

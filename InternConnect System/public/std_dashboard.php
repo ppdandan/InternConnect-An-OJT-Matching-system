@@ -27,6 +27,9 @@ if (!$user) {
 $user_name = $user['name'];
 $user_avatar = "student-".$user_id.".jpg";
 
+$hours = $pdo->prepare("SELECT COALESCE(SUM(hours),0) FROM journal_entries WHERE user_id=? AND status='submitted'");
+$hours->execute([$user_id]);
+$loggedHours = $hours->fetchColumn();
 // Get bookmarked companies
 $bookmarked_companies = [];
 $stmt = $pdo->prepare("
@@ -715,7 +718,7 @@ try {
                                         stroke-dashoffset="calc(251.2 - (251.2 * <?= $profile_complete ?>) / 100)"></circle>
                             </svg>
                             <div class="progress-text"><?= $profile_complete ?>%</div>
-                        </div>
+                        </div><p class="text-center"><?= $loggedHours ?> hours submitted</p>
                         <p class="text-white small mt-2 mb-0">Profile Completion</p>
                     </div>
                 </div>

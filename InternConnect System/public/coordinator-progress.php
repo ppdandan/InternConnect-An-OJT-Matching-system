@@ -29,6 +29,7 @@ $query = "SELECT
             u.id as student_id, c.id AS company_id,
             u.name as student_name,
             u.email as student_email,
+            (SELECT COALESCE(SUM(hours),0) FROM journal_entries WHERE user_id=u.id AND status='submitted') AS hours,
             c.name as company_name,
             a.status as application_status,
             a.applied_date as date_applied, 
@@ -470,7 +471,7 @@ $status_options = [
                                             <div class="d-flex justify-content-between align-items-start mb-3">
                                                 <div>
                                                     <h5 class="mb-1"><?= htmlspecialchars($student['student_name']) ?></h5>
-                                                    <p class="text-muted small mb-2"><?= htmlspecialchars($student['student_email']) ?></p>
+                                                    <p class="text-muted small mb-2"><?= htmlspecialchars($student['student_email']) ?> · <?= $student['hours'] ?> hours</p>
                                                     <?php if (!empty($student['application_status'])): ?>
                                                         <span class="status-badge badge-<?= strtolower(str_replace(' ', '_', $student['application_status'])) ?>">
                                                             <?= ucfirst(str_replace('_', ' ', $student['application_status'])) ?>
@@ -539,7 +540,7 @@ $status_options = [
                                                 <a href="coordinator-student-detail.php?id=<?= $student['student_id'] ?>" class="btn btn-sm btn-outline-primary">
                                                     <i class="fas fa-user me-1"></i> Profile
                                                 </a>
-                                                <a href="mailto:<?= htmlspecialchars($student['student_email']) ?>" class="btn btn-sm btn-outline-secondary">
+                                                <a href="mailto:<?= htmlspecialchars($student['student_email']) ?> · <?= $student['hours'] ?> hours" class="btn btn-sm btn-outline-secondary">
                                                     <i class="fas fa-envelope me-1"></i> Contact
                                                 </a>
                                                 <?php if (!empty($student['company_name'])): ?>

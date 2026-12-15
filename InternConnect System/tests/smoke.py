@@ -14,9 +14,9 @@ def server():
 
 def account(role):
     client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-    def visit(page, upload=None, **data):
+    def visit(page, upload=None, query='', **data):
         body = urllib.parse.urlencode(data).encode() if data else None
-        request = urllib.request.Request('http://127.0.0.1:8871/'+page+'.php', body)
+        request = urllib.request.Request('http://127.0.0.1:8871/'+page+'.php'+query, body)
         if upload:
             boundary = uuid.uuid4().hex
             parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k,v in data.items()]
@@ -52,7 +52,7 @@ with server():
     token = re.search(r'name="review_token" value="([0-9a-f]+)"',staff('coordinator-applications')[1]).group(1)
     staff('update-application-status',review_token=token,application_id=1,status='Accepted',start_date='2026-12-01',end_date='2027-02-01')
     assert 'Accepted' in student('applications')[1]
-    student('journal',action='create',title='First day',start_date='2026-12-01',end_date='2026-12-01',content='Test reflection',status='submitted')
+    student('journal',action='create',title='First day',hours='7.5',start_date='2026-12-01',end_date='2026-12-01',content='Test reflection',status='submitted')
     assert 'Test reflection' in staff('coordinator-progress')[1]
     result = staff('coordinator-reports',action='create_report',title='Demo',type='weekly',deadline='2027-01-01',content='Test report',status='draft')[1]
     assert json.loads(result)['success']
@@ -62,5 +62,27 @@ with server():
             print('Testing',page,flush=True)
             url, html = visit(page)
             assert url.endswith(page+'.php') and '</html>' in html.lower(), page
+    assert '7.50 hours' in student('std_dashboard')[1]
+    assert '7.50 hours' in staff('coordinator-progress')[1]
+    assert '%PDF' in staff('attachment',query='?kind=application&id=1')[1]
+    assert 'Testing placement' in staff('application-detail',query='?id=1')[1]
+    assert 'Test reflection' in staff('coordinator-student-detail',query='?id=1')[1]
+    assert 'Demo Company' in student('company_detail',query='?id=1')[1]
+    assert 'Demo' in staff('coordinator-reports',query='?action=get_reports')[1]
+    staff('resources',action='add_resource',upload='resource_file',title='Handbook',description='Demo guide',access_level='all')
+    assert 'Handbook' in student('resources')[1]
+    assert '%PDF' in student('attachment',query='?kind=resource&id=1')[1]
+    student('feedback',submit_feedback=1,company=1,rating=5,positive_comments='Good support',improvement_comments='More desks',would_recommend='yes')
+    assert 'Good support' in student('get_feedback_details',query='?id=1')[1]
+    other = account('student')
+    for page,query in [('attachment','?kind=application&id=1'),('application-detail','?id=1'),('get_feedback_details','?id=1')]:
+        try:
+            other(page,query=query)
+        except urllib.error.HTTPError as error:
+            assert error.code in (403,404)
+        else:
+            raise AssertionError('Unexpected access to '+page)
+    other('logout')
+    assert other('std_dashboard')[0].endswith('login.php')
     assert not failures, failures
     assert student('coordinator-dashboard')[0].endswith('login.php')

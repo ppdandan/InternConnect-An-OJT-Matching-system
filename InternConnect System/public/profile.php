@@ -380,12 +380,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             stroke: var(--light-gray);
         }
 
-        .progress-fill {
-            stroke: var(--primary-color);
-            stroke-dasharray: 283;
-            stroke-dashoffset: calc(283 - (283 * <?php echo ($profile['completed_hours'] / 60) * 100 ?>) / 100);
-            transition: stroke-dashoffset 0.5s ease;
-        }
 
         .progress-text {
             position: absolute;
