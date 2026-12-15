@@ -464,7 +464,6 @@ try {
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li><a class="dropdown-item" href="profile.php">Profile</a></li>
-                        <li><a class="dropdown-item" href="#">Settings</a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item text-danger" href="logout.php">Logout</a></li>
                     </ul>
@@ -512,7 +511,7 @@ try {
                     </div>
                 <?php else: ?>
                     <?php foreach ($announcements as $announcement): ?>
-                        <div class="announcement-card card mb-4 priority-<?php echo $announcement['is_pinned'] ? 'high' : 'normal'; ?>">
+                        <div data-date="<?= substr($announcement['date'],0,10) ?>" class="announcement-card card mb-4 priority-<?php echo $announcement['is_pinned'] ? 'high' : 'normal'; ?>">
                             <div class="card-body">
                                 <div class="d-flex justify-content-between align-items-start mb-3">
                                     <h3 class="card-title mb-0">
@@ -543,20 +542,6 @@ try {
                 No announcements match your search criteria. Try adjusting your filters.
             </div>
             
-            <!-- Pagination -->
-            <nav aria-label="Announcements pagination">
-                <ul class="pagination justify-content-center">
-                    <li class="page-item disabled">
-                        <a class="page-link" href="#" tabindex="-1" aria-disabled="true">Previous</a>
-                    </li>
-                    <li class="page-item active"><a class="page-link" href="#">1</a></li>
-                    <li class="page-item"><a class="page-link" href="#">2</a></li>
-                    <li class="page-item"><a class="page-link" href="#">3</a></li>
-                    <li class="page-item">
-                        <a class="page-link" href="#">Next</a>
-                    </li>
-                </ul>
-            </nav>
         </div>
     </div>
 
@@ -576,7 +561,7 @@ try {
             const filterElements = [announcementSearch, priorityFilter, dateFilter, hasAttachments, searchBtn];
             
             // Add event listeners to all filter elements
-            filterElements.forEach(element => {
+            filterElements.filter(Boolean).forEach(element => {
                 element.addEventListener('change', filterAnnouncements);
                 element.addEventListener('input', filterAnnouncements);
             });
@@ -585,7 +570,7 @@ try {
                 const searchTerm = announcementSearch.value.toLowerCase();
                 const priority = priorityFilter.value.toLowerCase();
                 const date = dateFilter.value;
-                const attachmentsOnly = hasAttachments.checked;
+                const attachmentsOnly = hasAttachments?.checked;
                 
                 let visibleAnnouncements = 0;
                 
@@ -593,7 +578,7 @@ try {
                     const title = card.querySelector('.card-title').textContent.toLowerCase();
                     const content = card.querySelector('.card-text').textContent.toLowerCase();
                     const cardPriority = card.classList.contains('priority-high') ? 'high' : 'normal';
-                    const cardDate = card.querySelector('.announcement-date').textContent.toLowerCase();
+                    const cardDate = card.dataset.date;
                     const hasAttachment = card.querySelector('.fa-paperclip') !== null;
                     
                     // Check if announcement matches all filters
@@ -621,6 +606,7 @@ try {
                 }
             }
             
+            searchBtn.addEventListener('click',filterAnnouncements);
             // Initialize filters
             filterAnnouncements();
         });
