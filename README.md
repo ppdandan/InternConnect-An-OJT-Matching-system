@@ -2,6 +2,8 @@
 
 # InternConnect
 
+[![PHP, MySQL and Chrome tests](https://github.com/ppdandan/InternConnect-An-OJT-Matching-system/actions/workflows/check.yml/badge.svg)](https://github.com/ppdandan/InternConnect-An-OJT-Matching-system/actions/workflows/check.yml)
+
 InternConnect helps ICSLIS students find an on-the-job training (OJT) placement and document their work. Coordinators can follow each student's progress from application to journal review.
 
 [Local setup](#local-setup) · [Database schema](InternConnect%20System/internconnect_db.sql) · [Homepage source](InternConnect%20System/public/homepage.php)
@@ -30,15 +32,38 @@ Use PHP 8 with PDO MySQL, a MySQL or MariaDB server, and Git. The homepage uses 
    mysql -u root -p internconnect_db < internconnect_db.sql
    ```
 
-   **Existing installation** · If you imported the original schema without program or OTP fields, back up the database and run `mysql -u root -p internconnect_db < migrations/001_user_fields.sql` once. Fresh imports already include these columns.
+   Already have a database? Follow [Upgrading](#upgrading) instead of importing the fresh schema.
 
-3. Match the database settings in `config/config.php` to your local database. Keep credentials out of commits. Start the development server from the application directory.
+3. Use the `DB_HOST`, `DB_NAME`, `DB_USER` and `DB_PASS` environment variables to override the defaults in `config/config.php`. Keep credentials out of commits. Start the development server from the application directory.
 
    ```sh
    php -S 127.0.0.1:8000 -t public
    ```
 
 4. Open [InternConnect](http://127.0.0.1:8000/). Choose **Create account**, register a fictional student, then sign in. The verification screen displays the demo code. A fresh database has no company listings.
+
+## Try a placement
+
+1. In a separate browser profile, register a fictional **Coordinator**. Add an active company with at least one slot. A listing automatically gets an internship position based on its industry.
+2. As a **Student**, complete the profile, bookmark the company and apply with a sample PDF. Files in the Documents tab are separate from application attachments.
+3. As the coordinator, open Applications, accept the application and enter both placement dates. Acceptance reserves a slot. Deactivate listings you want to hide while preserving their application history.
+4. Submit a journal entry with hours. Check the student dashboard and coordinator progress page. Draft entries stay private and do not count toward hours.
+
+## Upgrading
+
+Back up your database and uploads first. The following scripts are one-time changes for the original seven-table database. Run only the missing steps in order from `InternConnect System/`. The fresh schema already includes all three.
+
+| Existing database | Next script |
+| --- | --- |
+| No program or OTP columns in users | `migrations/001_user_fields.sql` |
+| Login fields exist, but no positions or journal_entries tables | `migrations/002_workflows.sql` |
+| journal_entries exists without hours | `migrations/003_hours.sql` |
+
+For example, run `mysql -u root -p internconnect_db < migrations/002_workflows.sql` and then apply 003 in the same way. Compare custom schemas manually before migrating. Existing journals start with zero hours because the old records did not store duration.
+
+## Automated checks
+
+GitHub Actions checks PHP syntax, imports a fresh MySQL database, rehearses an upgrade with fictional records and runs HTTP and Chrome tests. See [the workflow](.github/workflows/check.yml). Run these checks only against a disposable database. The tests create accounts and assume an empty installation.
 
 ## Development status
 

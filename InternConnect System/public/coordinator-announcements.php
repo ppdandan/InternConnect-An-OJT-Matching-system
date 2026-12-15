@@ -54,9 +54,9 @@ if (isset($_GET['delete'])) {
 
 // Get all announcements (pinned first, then newest)
 $stmt = $pdo->query("
-    SELECT a.*, u.name as author_name 
+    SELECT a.*, COALESCE(u.name,'Coordinator') as author_name 
     FROM announcements a
-    JOIN users u ON a.posted_by = u.id
+    LEFT JOIN users u ON a.posted_by = u.id
     ORDER BY a.is_pinned DESC, a.created_at DESC
 ");
 $announcements = $stmt->fetchAll(PDO::FETCH_ASSOC);

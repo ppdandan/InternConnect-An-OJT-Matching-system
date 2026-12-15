@@ -41,8 +41,10 @@ with server():
     student = account('student')
     staff = account('coordinator')
     student('profile',full_name='Demo Student',contact_number='09000000000',address='Test',course='BSCS',year_level='4')
-    staff('coordinator-company',add_company=1,name='Demo Company',industry='Software',description='Demo placement',slots_available=2,contact_email='demo@example.invalid',status='active')
+    staff('coordinator-company',add_company=1,name='Demo Company',industry='Software',skills='PHP, Design',location='Angeles',description='Demo placement',slots_available=2,contact_email='demo@example.invalid',status='active')
     staff('coordinator-announcements',title='Test notice',content='Test announcement')
+    assert 'Demo Company' in student('company',query='?location=Angeles&required_skill=PHP&slot_available=1')[1]
+    assert 'Demo Company' not in student('company',query='?required_skill=nonexistent')[1]
     student('company',company_id=1,action='bookmark')
     assert 'Demo Company' in student('bookmark')[1]
     assert 'Test notice' in student('announcements')[1]

@@ -20,10 +20,10 @@ $announcements = [];
 try {
     $stmt = $pdo->prepare("
         SELECT a.id, a.title, a.content, a.created_at as date, 
-               u.name as author, a.is_pinned
+               COALESCE(u.name,'Coordinator') as author, a.is_pinned
         FROM announcements a
-        JOIN users u ON a.posted_by = u.id
-        WHERE u.role = 'coordinator'  -- Assuming there's a role column in users table
+        LEFT JOIN users u ON a.posted_by = u.id
+        WHERE u.role = 'coordinator' OR a.posted_by IS NULL
         ORDER BY a.is_pinned DESC, a.created_at DESC
     ");
     $stmt->execute();

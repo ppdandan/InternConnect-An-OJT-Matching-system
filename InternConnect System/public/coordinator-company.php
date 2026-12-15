@@ -8,6 +8,17 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'coordinator') {
 }
 
 $pdo = getDBConnection();
+$_SESSION['company_token'] ??= bin2hex(random_bytes(24));
+
+function saveListing(PDO $pdo, int $company) {
+    $pdo->prepare("UPDATE companies SET location=?,deadline=? WHERE id=?")
+        ->execute([trim($_POST['location'] ?? ''),($_POST['deadline'] ?? '') ?: null,$company]);
+    $pdo->prepare('DELETE FROM company_skills WHERE company_id=?')->execute([$company]);
+    $save = $pdo->prepare('INSERT IGNORE INTO company_skills(company_id,skill_name) VALUES (?,?)');
+    foreach (array_filter(array_map('trim',explode(',',$_POST['skills'] ?? ''))) as $skill) {
+        $save->execute([$company,substr($skill,0,120)]);
+    }
+}
 
 // Handle form submissions
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -27,8 +38,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $companyId = $pdo->lastInsertId();
         $pdo->prepare("INSERT INTO positions(company_id,title,description) VALUES (?,?,?)")
             ->execute([$companyId, $_POST['industry'].' internship', $_POST['description']]);
+        saveListing($pdo,$companyId);
         $pdo->commit();
     } elseif (isset($_POST['update_company'])) {
+        $pdo->beginTransaction();
         $stmt = $pdo->prepare("UPDATE companies SET 
             name=?, industry=?, description=?, slots_available=?, 
             contact_email=?, status=? 
@@ -42,19 +55,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_POST['status'],
             $_POST['company_id']
         ]);
+        saveListing($pdo,(int)$_POST['company_id']);
+        $pdo->prepare('UPDATE positions SET title=?,description=? WHERE company_id=? AND title LIKE ?')
+            ->execute([$_POST['industry'].' internship',$_POST['description'],$_POST['company_id'],'% internship']);
+        $pdo->commit();
+    } elseif (isset($_POST['deactivate']) && hash_equals($_SESSION['company_token'],$_POST['token'] ?? '')) {
+        $pdo->prepare("UPDATE companies SET status='inactive' WHERE id=?")->execute([$_POST['deactivate']]);
     }
-}
-
-// Handle delete action
-if (isset($_GET['delete'])) {
-    $stmt = $pdo->prepare("UPDATE companies SET status='inactive' WHERE id=?");
-    $stmt->execute([$_GET['delete']]);
-    header("Location: coordinator-company.php");
+    header('Location: coordinator-company.php',true,303);
     exit;
 }
 
 // Fetch all companies
-$companies = $pdo->query("SELECT * FROM companies")->fetchAll(PDO::FETCH_ASSOC);
+$companies = $pdo->query("SELECT c.*,(SELECT GROUP_CONCAT(skill_name) FROM company_skills WHERE company_id=c.id) AS skills FROM companies c")->fetchAll(PDO::FETCH_ASSOC);
 
 // Get user data for sidebar
 $user = $pdo->prepare("SELECT name, email FROM users WHERE id = ?");
@@ -391,17 +404,22 @@ $userData = $user->fetch(PDO::FETCH_ASSOC);
                                     <button class="btn btn-sm btn-outline-purple edit-btn" 
                                             data-id="<?= $company['id'] ?>"
                                             data-name="<?= htmlspecialchars($company['name']) ?>"
+                                            data-location="<?= htmlspecialchars($company['location'] ?? '') ?>"
+                                            data-deadline="<?= htmlspecialchars($company['deadline'] ?? '') ?>"
+                                            data-skills="<?= htmlspecialchars($company['skills'] ?? '') ?>"
                                             data-industry="<?= htmlspecialchars($company['industry']) ?>"
                                             data-description="<?= htmlspecialchars($company['description']) ?>"
                                             data-slots="<?= htmlspecialchars($company['slots_available']) ?>"
                                             data-email="<?= htmlspecialchars($company['contact_email']) ?>"
                                             data-status="<?= htmlspecialchars($company['status']) ?>">
-                                        <i class="bi bi-pencil"></i>
+                                        Edit
                                     </button>
-                                    <a href="?delete_document.php=<?= $company['id'] ?>" class="btn btn-sm btn-outline-danger" 
-                                    onclick="return confirm('Delete this company?')">
-                                        <i class="bi bi-trash"></i>
-                                    </a>
+                                    <?php if ($company['status']==='active'): ?>
+                                    <form method="post" onsubmit="return confirm('Deactivate this listing?')">
+                                        <input type="hidden" name="token" value="<?= $_SESSION['company_token'] ?>">
+                                        <button class="btn btn-sm btn-outline-danger" name="deactivate" value="<?= $company['id'] ?>">Deactivate</button>
+                                    </form>
+                                    <?php else: ?><span class="badge bg-secondary">Inactive</span><?php endif; ?>
                                 </div>
                             </div>
                             <p class="card-text mt-2"><?= htmlspecialchars($company['description']) ?></p>
@@ -422,6 +440,11 @@ $userData = $user->fetch(PDO::FETCH_ASSOC);
                 <div class="modal-dialog">
                     <div class="modal-content">
                         <form method="POST">
+                            <div class="px-3 pt-2">
+                                <label>Location <input class="form-control" name="location" maxlength="200"></label>
+                                <label>Apply by <input class="form-control" name="deadline" type="date"></label>
+                                <label>Skills, separated by commas <input class="form-control" name="skills"></label>
+                            </div>
                             <div class="modal-header bg-purple text-white">
                                 <h5 class="modal-title">Add New Company</h5>
                                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -471,6 +494,11 @@ $userData = $user->fetch(PDO::FETCH_ASSOC);
                 <div class="modal-dialog">
                     <div class="modal-content">
                         <form method="POST">
+                            <div class="px-3 pt-2">
+                                <label>Location <input class="form-control" name="location" maxlength="200"></label>
+                                <label>Apply by <input class="form-control" name="deadline" type="date"></label>
+                                <label>Skills, separated by commas <input class="form-control" name="skills"></label>
+                            </div>
                             <input type="hidden" name="company_id" id="editCompanyId">
                             <div class="modal-header bg-purple text-white">
                                 <h5 class="modal-title">Edit Company</h5>
@@ -531,6 +559,9 @@ $userData = $user->fetch(PDO::FETCH_ASSOC);
                 document.getElementById('editCompanySlots').value = btn.dataset.slots;
                 document.getElementById('editCompanyEmail').value = btn.dataset.email;
                 document.getElementById('editCompanyStatus').value = btn.dataset.status;
+                for (const field of ['location','deadline','skills']) {
+                    document.querySelector('#editCompanyModal [name='+field+']').value = btn.dataset[field];
+                }
                 modal.show();
             });
         });

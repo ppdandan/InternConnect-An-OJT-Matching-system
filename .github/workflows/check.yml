@@ -15,7 +15,8 @@ jobs:
           sudo systemctl start mysql
           mysql -uroot -proot -e "CREATE DATABASE internconnect_db"
           mysql -uroot -proot internconnect_db < internconnect_db.sql
-          if test -f tests/smoke.py; then DB_PASS=root python3 tests/smoke.py; fi
+          MYSQL_PWD=root bash tests/upgrade.sh
+          DB_PASS=root python3 tests/smoke.py
       - run: |
           python3 -m venv "$RUNNER_TEMP/browser"
           "$RUNNER_TEMP/browser/bin/pip" install playwright==1.51.0
