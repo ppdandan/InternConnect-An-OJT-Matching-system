@@ -1,0 +1,18 @@
+name: PHP and database checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: InternConnect System
+    steps:
+      - uses: actions/checkout@v4
+      - run: find . -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: |
+          sudo systemctl start mysql
+          mysql -uroot -proot -e "CREATE DATABASE internconnect_db"
+          mysql -uroot -proot internconnect_db < internconnect_db.sql
+          if test -f tests/smoke.py; then DB_PASS=root python3 tests/smoke.py; fi
