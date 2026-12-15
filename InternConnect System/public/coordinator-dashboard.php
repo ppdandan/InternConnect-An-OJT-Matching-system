@@ -4,7 +4,7 @@ secureSessionStart();
 
 // Redirect if not logged in or not a coordinator
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'coordinator') {
-    header("Location: verif");
+    header("Location: login.php");
     exit;
 }
 
@@ -23,61 +23,12 @@ if (!$coordinator) {
     exit;
 }
 
-// Function to generate dummy data if database fails or for demo purposes
-function generateDummyData() {
-    // Dummy stats
-    $stats = [
-        'total_companies' => rand(15, 30),
-        'pending_companies' => rand(0, 5),
-        'total_students' => rand(50, 100),
-        'active_applications' => rand(10, 25)
-    ];
-
-    // Dummy pending companies
-    $company_names = ['Tech Solutions', 'Digital Innovations', 'Web Creators', 'Data Systems', 'Cloud Services'];
-    $industries = ['Technology', 'Finance', 'Healthcare', 'Education', 'Retail'];
-    
-    $pending_companies = [];
-    for ($i = 0; $i < $stats['pending_companies']; $i++) {
-        $pending_companies[] = [
-            'id' => $i + 1000,
-            'name' => $company_names[array_rand($company_names)] . ' ' . ($i + 1),
-            'industry' => $industries[array_rand($industries)],
-            'contact_email' => 'contact@' . strtolower(str_replace(' ', '', $company_names[array_rand($company_names)])) . '.com',
-            'created_at' => date('Y-m-d', strtotime('-' . rand(1, 7) . ' days'))
-        ];
-    }
-
-    // Dummy recent applications
-    $student_names = ['Riven Rivera', 'Nikaela Arcilla', 'James Bonding', 'Jordan Castro', 'Daniel Padilla'];
-    $statuses = ['submitted', 'under_review', 'approved'];
-    
-    $recent_applications = [];
-    for ($i = 0; $i < 5; $i++) {
-        $recent_applications[] = [
-            'id' => $i + 2000,
-            'student_name' => $student_names[array_rand($student_names)],
-            'company' => $company_names[array_rand($company_names)],
-            'status' => $statuses[array_rand($statuses)],
-            'date_applied' => date('Y-m-d', strtotime('-' . rand(0, 3) . ' days'))
-        ];
-    }
-
-    return [
-        'stats' => $stats,
-        'pending_companies' => $pending_companies,
-        'recent_applications' => $recent_applications
-    ];
-}
-
-// Try to get real data first, fallback to dummy data
-try {
     // Get dashboard statistics
     $stats = [
         'total_companies' => $pdo->query("SELECT COUNT(*) FROM companies")->fetchColumn(),
         'pending_companies' => $pdo->query("SELECT COUNT(*) FROM companies WHERE status = 'pending_approval'")->fetchColumn(),
         'total_students' => $pdo->query("SELECT COUNT(*) FROM users WHERE role = 'student'")->fetchColumn(),
-        'active_applications' => $pdo->query("SELECT COUNT(*) FROM applications WHERE status IN ('submitted', 'under_review')")->fetchColumn()
+        'active_applications' => $pdo->query("SELECT COUNT(*) FROM applications WHERE status IN ('Application Sent', 'Under Review')")->fetchColumn()
     ];
 
     // Get pending companies
@@ -94,30 +45,16 @@ try {
     // Get recent applications
     $stmt = $pdo->prepare("
         SELECT a.id, u.name as student_name, c.name as company, 
-               a.status, a.date_applied 
+               a.status, a.applied_date AS date_applied
         FROM applications a
-        JOIN users u ON a.user_id = u.id
+        JOIN users u ON a.student_id = u.id
         JOIN companies c ON a.company_id = c.id
-        ORDER BY a.date_applied DESC
+        ORDER BY a.applied_date DESC
         LIMIT 5
     ");
     $stmt->execute();
     $recent_applications = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-} catch (PDOException $e) {
-    // If database fails, use dummy data
-    error_log("Database error: " . $e->getMessage());
-    $dummy_data = generateDummyData();
-    $stats = $dummy_data['stats'];
-    $pending_companies = $dummy_data['pending_companies'];
-    $recent_applications = $dummy_data['recent_applications'];
-}
-
-// For demo purposes, you can force dummy data by uncommenting this:
-$dummy_data = generateDummyData();
-$stats = $dummy_data['stats'];
-$pending_companies = $dummy_data['pending_companies'];
-$recent_applications = $dummy_data['recent_applications'];
 ?>
 
 <!DOCTYPE html>

@@ -5,7 +5,6 @@ secureSessionStart();
 // Redirect if not logged in or not a student
 if (!isset($_SESSION['user_id']) || !isset($_SESSION['role']) || $_SESSION['role'] !== 'student') {
     error_log("Dashboard access denied - missing session variables");
-    error_log("Session contents: " . print_r($_SESSION, true));
     header("Location: login.php");
     exit;
 }
@@ -46,7 +45,7 @@ $stmt = $pdo->prepare("
     SELECT a.id, c.name as company, a.status, a.applied_date 
     FROM applications a
     JOIN companies c ON a.company_id = c.id
-    WHERE a.student_id = ? AND a.status != 'Application Sent'
+    WHERE a.student_id = ? AND a.status != 'Withdrawn'
     ORDER BY a.applied_date DESC
     LIMIT 5
 ");
@@ -87,10 +86,10 @@ try {
         $stmt = $pdo->prepare("
             SELECT 
                 (IFNULL((SELECT 20 FROM student_profiles WHERE user_id = ?), 0) +
-                IFNULL((SELECT 20 FROM documents WHERE user_id = ? LIMIT 1), 0) +
+                IFNULL((SELECT 20 FROM documents WHERE student_id = ? LIMIT 1), 0) +
                 IF(name IS NOT NULL, 20, 0) + 
                 IF(email IS NOT NULL, 20, 0) + 
-                IF((SELECT COUNT(*) FROM applications WHERE user_id  = ?) > 0, 20, 0)
+                IF((SELECT COUNT(*) FROM applications WHERE student_id  = ?) > 0, 20, 0)
             ) as completion
             FROM users 
             WHERE id = ?
@@ -109,7 +108,7 @@ try {
     $table_check = $pdo->query("SHOW TABLES LIKE 'documents'")->rowCount();
     
     if ($table_check > 0) {
-        $doc_stmt = $pdo->prepare("SELECT COUNT(*) FROM documents WHERE user_id = ?");
+        $doc_stmt = $pdo->prepare("SELECT COUNT(*) FROM documents WHERE student_id = ?");
         $doc_stmt->execute([$user_id]);
         $doc_count = $doc_stmt->fetchColumn();
     }
@@ -141,7 +140,7 @@ try {
     
     if ($table_check > 0) {
         // Check if user has any applications
-        $app_check = $pdo->prepare("SELECT COUNT(*) FROM applications WHERE user_id = ?");
+        $app_check = $pdo->prepare("SELECT COUNT(*) FROM applications WHERE student_id = ?");
         $app_check->execute([$user_id]);
         $has_applications = $app_check->fetchColumn() > 0;
 
@@ -152,7 +151,7 @@ try {
             $ojt_stmt = $pdo->prepare("
                 SELECT start_date, end_date 
                 FROM applications 
-                WHERE user_id = ? AND status = 'accepted' 
+                WHERE student_id = ? AND status = 'accepted' 
                 ORDER BY end_date DESC 
                 LIMIT 1
             ");

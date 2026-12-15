@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if ($user && password_verify($password, $user['password'])) {
-                $otp = str_pad(rand(0, 999999), 6, '0', STR_PAD_LEFT);
+                $otp = str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
                 $expiration = date("Y-m-d H:i:s", strtotime("+5 minutes"));
 
                 $stmt = $pdo->prepare("UPDATE users SET otp_code = ?, otp_expiration = ? WHERE id = ?");
@@ -229,3 +229,4 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   </script>
 </body>
 </html>
+
