@@ -2,6 +2,10 @@
 
 # InternConnect
 
+**[Try the interactive demo ↗](https://ppdandan.github.io/InternConnect-An-OJT-Matching-system/)**
+
+Browse openings, apply as Mia, then switch to Coordinator to review the application and verify journal hours. Changes stay in your browser. Use **Reset demo** to start over. GitHub Pages publishes only the `demo/` directory. The PHP and MySQL app runs separately.
+
 [![PHP, MySQL and Chrome tests](https://github.com/ppdandan/InternConnect-An-OJT-Matching-system/actions/workflows/check.yml/badge.svg)](https://github.com/ppdandan/InternConnect-An-OJT-Matching-system/actions/workflows/check.yml)
 
 InternConnect helps ICSLIS students find an on-the-job training (OJT) placement and document their work. Coordinators can follow each student's progress from application to journal review.
