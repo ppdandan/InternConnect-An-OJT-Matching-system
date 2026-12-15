@@ -1,5 +1,5 @@
 """Exercise a disposable, newly imported database only."""
-import http.cookiejar, re, subprocess, time, urllib.request, urllib.parse, uuid
+import json, http.cookiejar, re, subprocess, time, urllib.request, urllib.parse, uuid
 from contextlib import contextmanager
 
 @contextmanager
@@ -14,11 +14,18 @@ def server():
 
 def account(role):
     client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-    def visit(page, **data):
+    def visit(page, upload=None, **data):
         body = urllib.parse.urlencode(data).encode() if data else None
-        response = client.open('http://127.0.0.1:8871/'+page+'.php', body, timeout=10)
+        request = urllib.request.Request('http://127.0.0.1:8871/'+page+'.php', body)
+        if upload:
+            boundary = uuid.uuid4().hex
+            parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k,v in data.items()]
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{upload}"; filename="test.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4\n%%EOF\r\n--{boundary}--\r\n')
+            request.data = ''.join(parts).encode()
+            request.add_header('Content-Type','multipart/form-data; boundary='+boundary)
+        response = client.open(request,timeout=10)
         html = response.read().decode()
-        assert not re.search(r'Fatal error|Warning:|Parse error|Database connection error|SQLSTATE',html), page
+        if re.search(r'Fatal error|Warning:|Parse error|Database connection error|SQLSTATE',html): failures.append(page)
         return response.url, html
     credentials = dict(email=uuid.uuid4().hex+'@example.invalid',password='Fictional-test-912',role=role)
     visit('login',mode='register',name='Test '+role,program='BSCS',confirm_password=credentials['password'],**credentials)
@@ -29,13 +36,31 @@ def account(role):
     assert visit('verify-otp',otp=otp)[0].endswith(dashboard+'.php')
     return visit
 
+failures = []
 with server():
     student = account('student')
     staff = account('coordinator')
+    student('profile',full_name='Demo Student',contact_number='09000000000',address='Test',course='BSCS',year_level='4')
+    staff('coordinator-company',add_company=1,name='Demo Company',industry='Software',description='Demo placement',slots_available=2,contact_email='demo@example.invalid',status='active')
+    staff('coordinator-announcements',title='Test notice',content='Test announcement')
+    student('company',company_id=1,action='bookmark')
+    assert 'Demo Company' in student('bookmark')[1]
+    assert 'Test notice' in student('announcements')[1]
+    student('documents',upload='resume')
+    student('applications',upload='resume',submit_application=1,company_id=1,position_id=1,notes='Testing placement')
+    assert 'Demo Company' in staff('coordinator-applications')[1]
+    token = re.search(r'name="review_token" value="([0-9a-f]+)"',staff('coordinator-applications')[1]).group(1)
+    staff('update-application-status',review_token=token,application_id=1,status='Accepted',start_date='2026-12-01',end_date='2027-02-01')
+    assert 'Accepted' in student('applications')[1]
+    student('journal',action='create',title='First day',start_date='2026-12-01',end_date='2026-12-01',content='Test reflection',status='submitted')
+    assert 'Test reflection' in staff('coordinator-progress')[1]
+    result = staff('coordinator-reports',action='create_report',title='Demo',type='weekly',deadline='2027-01-01',content='Test report',status='draft')[1]
+    assert json.loads(result)['success']
     for visit, pages in [(student,'std_dashboard company bookmark applications documents journal profile resources announcements feedback'),
                          (staff,'coordinator-dashboard coordinator-company coordinator-applications coordinator-progress coordinator-reports coordinator-announcements')]:
         for page in pages.split():
             print('Testing',page,flush=True)
             url, html = visit(page)
             assert url.endswith(page+'.php') and '</html>' in html.lower(), page
+    assert not failures, failures
     assert student('coordinator-dashboard')[0].endswith('login.php')

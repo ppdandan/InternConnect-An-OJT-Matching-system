@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../config/config.php';
 secureSessionStart();
+$_SESSION["document_token"] ??= bin2hex(random_bytes(24));
 
 if (!isset($_SESSION['user_id'])) {
     header("Location: login.php");
@@ -9,13 +10,13 @@ if (!isset($_SESSION['user_id'])) {
 
 $pdo = getDBConnection();
 $user_id = $_SESSION['user_id'];
-$stmt = $pdo->prepare("SELECT name FROM users WHERE id = ?");
+$stmt = $pdo->prepare("SELECT name,profile_complete FROM users WHERE id = ?");
 $stmt->execute([$user_id]);
 $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
 $user_name = $user ? $user['name'] : 'Student';
 
-if (!isset($_SESSION['profile_complete']) || !$_SESSION['profile_complete']) {
+if (empty($user['profile_complete'])) {
     $_SESSION['redirect_message'] = "Please complete your profile first";
     header("Location: profile.php");
     exit;
@@ -29,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // Process resume upload
-    if (isset($_FILES['resume'])) {
+    if (!empty($_FILES['resume']['name'])) {
         $resume = handleDocumentUpload('resume', $upload_dir, $user_id, 'resume');
         if ($resume) {
             $_SESSION['success'] = "Resume uploaded successfully";
@@ -37,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // Process portfolio upload
-    if (isset($_FILES['portfolio'])) {
+    if (!empty($_FILES['portfolio']['name'])) {
         $portfolio = handleDocumentUpload('portfolio', $upload_dir, $user_id, 'portfolio');
         if ($portfolio) {
             $_SESSION['success'] = isset($_SESSION['success']) 
@@ -527,9 +528,7 @@ function handleDocumentUpload($field, $upload_dir, $user_id, $type) {
                                                     </li>
                                                     <li><hr class="dropdown-divider"></li>
                                                     <li>
-                                                        <a class="dropdown-item text-danger" href="delete_document.php?id=<?= $doc['id'] ?>" onclick="return confirm('Are you sure you want to delete this document?')">
-                                                            <i class="fas fa-trash me-2"></i> Delete
-                                                        </a>
+                                                        <form method="post" action="delete_document.php" onsubmit="return confirm('Delete this document?')"><input type="hidden" name="id" value="<?= (int)$doc["id"] ?>"><input type="hidden" name="token" value="<?= $_SESSION["document_token"] ?>"><button class="dropdown-item text-danger">Delete</button></form>
                                                     </li>
                                                 </ul>
                                             </div>

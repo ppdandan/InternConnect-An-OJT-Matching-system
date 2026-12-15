@@ -107,6 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         exit;
     }
 }
+$locations = $pdo->query("SELECT DISTINCT location FROM companies WHERE status='active' AND location<>'' ORDER BY location")->fetchAll(PDO::FETCH_COLUMN);
 $specializations = $pdo->query("
     SELECT DISTINCT industry AS specialization 
     FROM companies 
