@@ -30,19 +30,36 @@ $user_avatar = "student-".$user_id.".jpg";
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['action'])) {
         try {
+            if ($_POST['action'] !== 'create') {
+                $owner = $pdo->prepare('SELECT id FROM journal_entries WHERE id=? AND user_id=?');
+                $owner->execute([$_POST['entry_id'] ?? 0,$user_id]);
+                if (!$owner->fetchColumn()) { http_response_code(404); exit; }
+            }
+            if (in_array($_POST['action'],['create','update'],true)) {
+                $hours = filter_var($_POST['hours'] ?? 0, FILTER_VALIDATE_FLOAT);
+                $start = DateTimeImmutable::createFromFormat('!Y-m-d',$_POST['start_date'] ?? '');
+                $end = DateTimeImmutable::createFromFormat('!Y-m-d',$_POST['end_date'] ?? '');
+                if (!$start || !$end || $start>$end || $hours===false || $hours<0 ||
+                    $hours>min(99999,24*($start->diff($end)->days+1)) ||
+                    !in_array($_POST['status'] ?? '',['draft','submitted'],true)) {
+                    $_SESSION['error_message'] = 'Check the entry dates, hours and status.';
+                    header('Location: journal.php');
+                    exit;
+                }
+            }
             switch ($_POST['action']) {
                 case 'create':
                     $stmt = $pdo->prepare("
                         INSERT INTO journal_entries 
-                        (user_id, title, start_date, end_date, content, status, created_at) 
-                        VALUES (?, ?, ?, ?, ?, 'draft', NOW())
+                        (user_id, title, start_date, end_date, content, hours, status, created_at) 
+                        VALUES (?, ?, ?, ?, ?, ?, 'draft', NOW())
                     ");
                     $stmt->execute([
                         $user_id,
                         $_POST['title'],
                         $_POST['start_date'],
                         $_POST['end_date'],
-                        $_POST['content']
+                        $_POST['content'], $hours
                     ]);
                     $entry_id = $pdo->lastInsertId();
                     
@@ -87,14 +104,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 case 'update':
                     $stmt = $pdo->prepare("
                         UPDATE journal_entries 
-                        SET title = ?, start_date = ?, end_date = ?, content = ?, status = ?
+                        SET title = ?, start_date = ?, end_date = ?, content = ?, hours = ?, submitted_at=IF(?='submitted',NOW(),NULL), status = ?
                         WHERE id = ? AND user_id = ?
                     ");
                     $stmt->execute([
                         $_POST['title'],
                         $_POST['start_date'],
                         $_POST['end_date'],
-                        $_POST['content'],
+                        $_POST['content'], $hours, $_POST['status'],
                         $_POST['status'],
                         $_POST['entry_id'],
                         $user_id
@@ -158,7 +175,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // Get journal entries for this user
 $entries = [];
 $stmt = $pdo->prepare("
-    SELECT id, title, start_date, end_date, content, status, created_at, submitted_at 
+    SELECT id, hours, title, start_date, end_date, content, status, created_at, submitted_at 
     FROM journal_entries 
     WHERE user_id = ? 
     ORDER BY COALESCE(submitted_at, created_at) DESC
@@ -528,7 +545,7 @@ unset($entry); // Break the reference
                     </a>
                 </li>
                 <li class="nav-item mt-3">
-                    <a href="login.php" class="nav-link logout-link">
+                    <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>
@@ -546,7 +563,6 @@ unset($entry); // Break the reference
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li><a class="dropdown-item" href="profile.php">Profile</a></li>
-                        <li><a class="dropdown-item" href="#">Settings</a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item text-danger" href="logout.php">Logout</a></li>
                     </ul>
@@ -599,7 +615,7 @@ unset($entry); // Break the reference
                                 <?php 
                                     echo date('M j, Y', strtotime($entry['start_date'])); 
                                     echo ' - '; 
-                                    echo date('M j, Y', strtotime($entry['end_date'])); 
+                                    echo date('M j, Y', strtotime($entry['end_date'])).' · '.$entry['hours'].' hours'; 
                                 ?>
                             </p>
                             <div class="journal-content mb-3">
@@ -610,7 +626,7 @@ unset($entry); // Break the reference
                                 <div class="attachments mb-3">
                                     <h6 class="h6"><i class="fas fa-paperclip me-1"></i> Attachments:</h6>
                                     <?php foreach ($entry['attachments'] as $attachment): ?>
-                                        <a href="<?php echo htmlspecialchars($attachment['file_path']); ?>" class="badge attachment-badge" target="_blank">
+                                        <a href="attachment.php?kind=journal&id=<?= (int)$attachment['id'] ?>" class="badge attachment-badge" target="_blank">
                                             <i class="fas fa-file-pdf me-1"></i> <?php echo htmlspecialchars($attachment['file_name']); ?>
                                         </a>
                                     <?php endforeach; ?>
@@ -626,7 +642,7 @@ unset($entry); // Break the reference
                                         <input type="hidden" name="start_date" value="<?php echo $entry['start_date']; ?>">
                                         <input type="hidden" name="end_date" value="<?php echo $entry['end_date']; ?>">
                                         <input type="hidden" name="content" value="<?php echo htmlspecialchars($entry['content']); ?>">
-                                        <input type="hidden" name="status" value="submitted">
+                                        <input type="hidden" name="hours" value="<?= $entry['hours'] ?>"><input type="hidden" name="status" value="submitted">
                                         <button type="submit" class="btn btn-sm btn-primary">
                                             <i class="fas fa-check me-1"></i> Submit
                                         </button>
@@ -636,7 +652,7 @@ unset($entry); // Break the reference
                                 <button class="btn btn-sm btn-outline-secondary me-2" 
                                         data-bs-toggle="modal" 
                                         data-bs-target="#editJournalModal"
-                                        data-entry-id="<?php echo $entry['id']; ?>"
+                                        data-hours="<?= $entry['hours'] ?>" data-entry-id="<?php echo $entry['id']; ?>"
                                         data-title="<?php echo htmlspecialchars($entry['title']); ?>"
                                         data-start-date="<?php echo $entry['start_date']; ?>"
                                         data-end-date="<?php echo $entry['end_date']; ?>"
@@ -658,19 +674,6 @@ unset($entry); // Break the reference
                 <?php endif; ?>
             </div>
 
-            <!-- Pagination -->
-            <nav aria-label="Journal pagination">
-                <ul class="pagination justify-content-center">
-                    <li class="page-item disabled">
-                        <a class="page-link" href="#" tabindex="-1">Previous</a>
-                    </li>
-                    <li class="page-item active"><a class="page-link" href="#">1</a></li>
-                    <li class="page-item"><a class="page-link" href="#">2</a></li>
-                    <li class="page-item">
-                        <a class="page-link" href="#">Next</a>
-                    </li>
-                </ul>
-            </nav>
         </div>
     </div>
 
@@ -685,6 +688,7 @@ unset($entry); // Break the reference
                 <form method="post" enctype="multipart/form-data">
                     <div class="modal-body">
                         <input type="hidden" name="action" value="create">
+                        <label>Hours worked<input type="number" name="hours" id="newHours" min="0" step="0.01" value="0" class="form-control" required></label>
                         <div class="mb-3">
                             <label for="journalTitle" class="form-label">Title</label>
                             <input type="text" class="form-control" id="journalTitle" name="title" placeholder="E.g., Week 1: Orientation" required>
@@ -734,6 +738,7 @@ unset($entry); // Break the reference
                 <form method="post" enctype="multipart/form-data">
                     <div class="modal-body">
                         <input type="hidden" name="action" value="update">
+                        <label>Hours worked<input type="number" name="hours" id="editHours" min="0" step="0.01" value="0" class="form-control" required></label>
                         <input type="hidden" name="entry_id" id="editEntryId">
                         <div class="mb-3">
                             <label for="editJournalTitle" class="form-label">Title</label>
@@ -779,6 +784,7 @@ unset($entry); // Break the reference
             var editModal = document.getElementById('editJournalModal');
             editModal.addEventListener('show.bs.modal', function(event) {
                 var button = event.relatedTarget;
+                document.getElementById('editHours').value = button.dataset.hours;
                 var entryId = button.getAttribute('data-entry-id');
                 var title = button.getAttribute('data-title');
                 var startDate = button.getAttribute('data-start-date');

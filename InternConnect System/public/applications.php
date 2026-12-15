@@ -9,7 +9,7 @@ ini_set('display_errors', 1);
 $pdo = getDBConnection();
 
 // Authentication check
-if (!isset($_SESSION['user_id'])) {
+if (($_SESSION['role'] ?? '') !== 'student') {
     header("Location: login.php");
     exit;
 }
@@ -28,12 +28,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Process new application
         $company_id = filter_input(INPUT_POST, 'company_id', FILTER_SANITIZE_NUMBER_INT);
         $position_id = filter_input(INPUT_POST, 'position_id', FILTER_SANITIZE_NUMBER_INT);
-        $notes = filter_input(INPUT_POST, 'notes', FILTER_SANITIZE_STRING);
+        $notes = trim($_POST['notes'] ?? '');
         
         try {
             // Start transaction
             $pdo->beginTransaction();
             
+            $check = $pdo->prepare("SELECT c.id FROM companies c JOIN positions p ON p.company_id=c.id
+                WHERE c.id=? AND p.id=? AND c.status='active' AND p.status='active' AND c.slots_available>0
+                AND (c.deadline IS NULL OR c.deadline>=CURDATE()) FOR UPDATE");
+            $check->execute([$company_id, $position_id]);
+            if (!$check->fetchColumn()) throw new RuntimeException('Opening unavailable');
+            $check = $pdo->prepare("SELECT id FROM applications WHERE student_id=? AND position_id=? AND status NOT IN ('Rejected','Withdrawn')");
+            $check->execute([$user_id,$position_id]);
+            if ($check->fetchColumn()) throw new RuntimeException('Application already active');
             // Insert application
             $stmt = $pdo->prepare("INSERT INTO applications 
                 (student_id, company_id, position_id, status, applied_date, notes) 
@@ -42,54 +50,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             
             $application_id = $pdo->lastInsertId();
 
-            // Handle file uploads
-            $uploadDir = 'uploads/applications/' . $application_id . '/';
-            if (!file_exists($uploadDir)) {
-                mkdir($uploadDir, 0755, true);
+            $directory = 'uploads/applications/'.$application_id.'/';
+            $target = __DIR__.'/../'.$directory;
+            if (!is_dir($target) && !mkdir($target,0700,true)) throw new RuntimeException('Storage unavailable');
+            $stored = [];
+            foreach (['resume','cover_letter','portfolio'] as $kind) {
+                $file = $_FILES[$kind] ?? null;
+                if ($kind !== 'resume' && (!$file || $file['error'] === UPLOAD_ERR_NO_FILE)) continue;
+                $ext = strtolower(pathinfo($file['name'] ?? '',PATHINFO_EXTENSION));
+                if (!$file || $file['error'] !== UPLOAD_ERR_OK || $file['size']>5242880 ||
+                    !in_array($ext,['pdf','doc','docx','jpg','jpeg','png','zip'],true)) {
+                    throw new RuntimeException('Invalid file');
+                }
+                $name = $kind.'_'.bin2hex(random_bytes(8)).'.'.$ext;
+                if (!move_uploaded_file($file['tmp_name'],$target.$name)) throw new RuntimeException('Storage failed');
+                $stored[] = $target.$name;
+                $pdo->prepare("INSERT INTO application_documents(application_id,document_type,file_path) VALUES (?,?,?)")
+                    ->execute([$application_id,$kind,$directory.$name]);
             }
 
-            // Process resume (required)
-            if (!empty($_FILES['resume']['name'])) {
-                $resumePath = $uploadDir . 'resume_' . basename($_FILES['resume']['name']);
-                if (move_uploaded_file($_FILES['resume']['tmp_name'], $resumePath)) {
-                    $stmt = $pdo->prepare("INSERT INTO application_documents 
-                        (application_id, document_type, file_path) 
-                        VALUES (?, 'resume', ?)");
-                    $stmt->execute([$application_id, $resumePath]);
-                }
-            }
-
-            // Process cover letter (optional)
-            if (!empty($_FILES['cover_letter']['name'])) {
-                $coverLetterPath = $uploadDir . 'cover_letter_' . basename($_FILES['cover_letter']['name']);
-                if (move_uploaded_file($_FILES['cover_letter']['tmp_name'], $coverLetterPath)) {
-                    $stmt = $pdo->prepare("INSERT INTO application_documents 
-                        (application_id, document_type, file_path) 
-                        VALUES (?, 'cover_letter', ?)");
-                    $stmt->execute([$application_id, $coverLetterPath]);
-                }
-            }
-
-            // Process portfolio (optional)
-            if (!empty($_FILES['portfolio']['name'])) {
-                $portfolioPath = $uploadDir . 'portfolio_' . basename($_FILES['portfolio']['name']);
-                if (move_uploaded_file($_FILES['portfolio']['tmp_name'], $portfolioPath)) {
-                    $stmt = $pdo->prepare("INSERT INTO application_documents 
-                        (application_id, document_type, file_path) 
-                        VALUES (?, 'portfolio', ?)");
-                    $stmt->execute([$application_id, $portfolioPath]);
-                }
-            }
-            
             // Commit transaction
             $pdo->commit();
             
             $_SESSION['success_message'] = "Application submitted successfully!";
             header("Location: applications.php");
             exit();
-        } catch (PDOException $e) {
-            $pdo->rollBack();
-            $_SESSION['error_message'] = "Error submitting application: " . $e->getMessage();
+        } catch (Exception $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            foreach ($stored ?? [] as $path) unlink($path);
+            $_SESSION['error_message'] = "Check the opening, uploaded files and existing applications before retrying.";
         }
     } 
     elseif (isset($_POST['withdraw_application'])) {
@@ -99,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $stmt = $pdo->prepare("UPDATE applications 
                 SET status = 'Withdrawn' 
-                WHERE id = ? AND student_id = ?");
+                WHERE id = ? AND student_id = ? AND status NOT IN ('Accepted','Rejected','Withdrawn')");
             $stmt->execute([$application_id, $user_id]);
             
             if ($stmt->rowCount() > 0) {
@@ -147,7 +136,7 @@ try {
     // Get all active companies
     $companies = $pdo->query("
         SELECT id, name, description, logo 
-        FROM companies 
+        FROM companies WHERE status='active' AND slots_available>0 AND (deadline IS NULL OR deadline>=CURDATE())
         ORDER BY name
     ")->fetchAll(PDO::FETCH_ASSOC);
     
@@ -155,7 +144,7 @@ try {
     $positionsByCompany = [];
     $positions = $pdo->query("
         SELECT id, company_id, title, description 
-        FROM positions 
+        FROM positions WHERE status='active'
         ORDER BY company_id, title
     ")->fetchAll(PDO::FETCH_ASSOC);
     
@@ -163,10 +152,12 @@ try {
         $positionsByCompany[$position['company_id']][] = $position;
     }
     
+    unset($app);
     // Enhance companies data with their positions
     foreach ($companies as &$company) {
         $company['positions'] = $positionsByCompany[$company['id']] ?? [];
     }
+    unset($company);
 } catch (PDOException $e) {
     $companies = [];
     $_SESSION['error_message'] = "Error loading companies data: " . $e->getMessage();
@@ -435,7 +426,7 @@ try {
                     </a>
                 </li>
                 <li class="nav-item mt-3">
-                    <a href="login.php" class="nav-link logout-link">
+                    <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>
@@ -476,7 +467,7 @@ try {
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li><a class="dropdown-item" href="profile.php">Profile</a></li>
                         <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item text-danger" href="login.php">Logout</a></li>
+                        <li><a class="dropdown-item text-danger" href="logout.php">Logout</a></li>
                     </ul>
                 </div>
             </div>
@@ -799,6 +790,11 @@ try {
                 positionSelect.val('');
             });
             
+            const requested = new URLSearchParams(location.search).get('company_id');
+            if (requested && $('#companySelect').val(requested).val()) {
+                $('#companySelect').trigger('change');
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('newApplicationModal')).show();
+            }
             // Form validation
             $('#applicationForm').on('submit', function(e) {
                 // Validate required fields

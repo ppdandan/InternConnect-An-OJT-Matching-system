@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if ($user && password_verify($password, $user['password'])) {
-                $otp = str_pad(rand(0, 999999), 6, '0', STR_PAD_LEFT);
+                $otp = str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
                 $expiration = date("Y-m-d H:i:s", strtotime("+5 minutes"));
 
                 $stmt = $pdo->prepare("UPDATE users SET otp_code = ?, otp_expiration = ? WHERE id = ?");
@@ -158,8 +158,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php endif; ?>
 
     <div class="role-tabs">
-      <div class="role-tab <?= $studentActive ?>" onclick="setRole('student')">Student</div>
-      <div class="role-tab <?= $coordinatorActive ?>" onclick="setRole('coordinator')">Coordinator</div>
+      <div class="role-tab <?= $studentActive ?>" onclick="setRole(this,'student')">Student</div>
+      <div class="role-tab <?= $coordinatorActive ?>" onclick="setRole(this,'coordinator')">Coordinator</div>
     </div>
 
     <form method="POST">
@@ -203,9 +203,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
       <?php endif; ?>
 
-      <?php if (isset($_SESSION['otp_sent'])): ?>
-        <p class="text-muted">Debug OTP: <?= $_SESSION['otp_sent'] ?></p>
-      <?php endif; ?>
 
       <button type="submit" name="<?= $mode ?>" class="btn btn-primary w-100">
         <?= $mode === 'register' ? 'Register' : 'Login' ?>
@@ -220,12 +217,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   </div>
 
   <script>
-    function setRole(role) {
+    function setRole(button, role) {
       document.getElementById('role-input').value = role;
       document.querySelectorAll('.role-tab').forEach(tab => tab.classList.remove('active'));
-      event.target.classList.add('active');
+      button.classList.add('active');
     }
 
   </script>
 </body>
 </html>
+

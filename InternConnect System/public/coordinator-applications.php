@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../config/config.php';
 secureSessionStart();
+$_SESSION["review_token"] ??= bin2hex(random_bytes(24));
 
 // Redirect if not logged in or not a coordinator
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'coordinator') {
@@ -424,7 +425,7 @@ function time_elapsed_string($datetime, $full = false) {
                     </a>
                 </li>
                 <li class="nav-item mt-3">
-                    <a href="login.php" class="nav-link logout-link">
+                    <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>
@@ -540,7 +541,7 @@ function time_elapsed_string($datetime, $full = false) {
                                             <!-- Actions Column -->
                                             <td>
                                                 <div class="d-flex gap-2">
-                                                    <a href="coordinator-application-detail.php?id=<?= $app['id'] ?>" 
+                                                    <a href="application-detail.php?id=<?= $app['id'] ?>" 
                                                     class="btn btn-sm btn-outline-primary"
                                                     data-bs-toggle="tooltip" 
                                                     title="View Details">
@@ -552,7 +553,6 @@ function time_elapsed_string($datetime, $full = false) {
                                                             data-bs-target="#statusModal"
                                                             data-app-id="<?= $app['id'] ?>"
                                                             data-current-status="<?= $app['status'] ?>"
-                                                            data-bs-toggle="tooltip"
                                                             title="Update Status">
                                                         <i class="fas fa-edit"></i>
                                                         <span class="d-none d-md-inline">Update</span>
@@ -621,6 +621,10 @@ function time_elapsed_string($datetime, $full = false) {
                 <form id="statusForm" method="post" action="update-application-status.php">
                     <div class="modal-body">
                         <input type="hidden" name="application_id" id="modalAppId">
+                        <input type="hidden" name="review_token" value="<?= $_SESSION["review_token"] ?>">
+                        <label>Interview <input class="form-control" type="datetime-local" name="interview_date"></label>
+                        <label>OJT start <input class="form-control" type="date" name="start_date"></label>
+                        <label>OJT end <input class="form-control" type="date" name="end_date"></label>
                         <div class="mb-3">
                             <label for="statusSelect" class="form-label">New Status</label>
                             <select class="form-select" id="statusSelect" name="status">

@@ -1,14 +1,14 @@
 <?php
 // Database Configuration
-define('DB_HOST', 'localhost');
-define('DB_NAME', 'internconnect_db');
-define('DB_USER', 'root');
-define('DB_PASS', '');
+define('DB_HOST', getenv('DB_HOST') ?: 'localhost');
+define('DB_NAME', getenv('DB_NAME') ?: 'internconnect_db');
+define('DB_USER', getenv('DB_USER') ?: 'root');
+define('DB_PASS', getenv('DB_PASS') ?: '');
 
 // Session Configuration
 function secureSessionStart() {
     $session_name = 'internconnect_sid';
-    $secure = false; // Set to true if using HTTPS
+    $secure = !empty($_SERVER["HTTPS"]);
     $httponly = true;
     
     ini_set('session.use_only_cookies', 1);
@@ -16,7 +16,6 @@ function secureSessionStart() {
     session_set_cookie_params([
         'lifetime' => $cookieParams["lifetime"],
         'path' => '/',
-        'domain' => $_SERVER['HTTP_HOST'],
         'secure' => $secure,
         'httponly' => $httponly,
         'samesite' => 'Lax'
@@ -24,7 +23,6 @@ function secureSessionStart() {
     
     session_name($session_name);
     session_start();
-    session_regenerate_id(true);
 }
 
 // Database Connection

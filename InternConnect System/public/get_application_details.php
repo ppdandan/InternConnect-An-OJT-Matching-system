@@ -43,6 +43,8 @@ try {
     $stmt->execute([$application_id]);
     $documents = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+    foreach ($documents as $key=>$doc) $documents[$key]["file_path"] = "attachment.php?kind=application&id=".(int)$doc["id"];
+    foreach (["notes","company_name","position_title","review_notes"] as $field) $application[$field] = htmlspecialchars($application[$field] ?? "", ENT_QUOTES);
     // Prepare response
     $response = [
         'success' => true,

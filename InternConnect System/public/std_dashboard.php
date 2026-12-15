@@ -5,7 +5,6 @@ secureSessionStart();
 // Redirect if not logged in or not a student
 if (!isset($_SESSION['user_id']) || !isset($_SESSION['role']) || $_SESSION['role'] !== 'student') {
     error_log("Dashboard access denied - missing session variables");
-    error_log("Session contents: " . print_r($_SESSION, true));
     header("Location: login.php");
     exit;
 }
@@ -28,6 +27,9 @@ if (!$user) {
 $user_name = $user['name'];
 $user_avatar = "student-".$user_id.".jpg";
 
+$hours = $pdo->prepare("SELECT COALESCE(SUM(hours),0) FROM journal_entries WHERE user_id=? AND status='submitted'");
+$hours->execute([$user_id]);
+$loggedHours = $hours->fetchColumn();
 // Get bookmarked companies
 $bookmarked_companies = [];
 $stmt = $pdo->prepare("
@@ -46,7 +48,7 @@ $stmt = $pdo->prepare("
     SELECT a.id, c.name as company, a.status, a.applied_date 
     FROM applications a
     JOIN companies c ON a.company_id = c.id
-    WHERE a.student_id = ? AND a.status != 'Application Sent'
+    WHERE a.student_id = ? AND a.status != 'Withdrawn'
     ORDER BY a.applied_date DESC
     LIMIT 5
 ");
@@ -87,10 +89,10 @@ try {
         $stmt = $pdo->prepare("
             SELECT 
                 (IFNULL((SELECT 20 FROM student_profiles WHERE user_id = ?), 0) +
-                IFNULL((SELECT 20 FROM documents WHERE user_id = ? LIMIT 1), 0) +
+                IFNULL((SELECT 20 FROM documents WHERE student_id = ? LIMIT 1), 0) +
                 IF(name IS NOT NULL, 20, 0) + 
                 IF(email IS NOT NULL, 20, 0) + 
-                IF((SELECT COUNT(*) FROM applications WHERE user_id  = ?) > 0, 20, 0)
+                IF((SELECT COUNT(*) FROM applications WHERE student_id  = ?) > 0, 20, 0)
             ) as completion
             FROM users 
             WHERE id = ?
@@ -109,7 +111,7 @@ try {
     $table_check = $pdo->query("SHOW TABLES LIKE 'documents'")->rowCount();
     
     if ($table_check > 0) {
-        $doc_stmt = $pdo->prepare("SELECT COUNT(*) FROM documents WHERE user_id = ?");
+        $doc_stmt = $pdo->prepare("SELECT COUNT(*) FROM documents WHERE student_id = ?");
         $doc_stmt->execute([$user_id]);
         $doc_count = $doc_stmt->fetchColumn();
     }
@@ -125,7 +127,13 @@ $progress = [
     'accepted' => 0
 ];
 
-// NEW: Get OJT duration information
+$totals = $pdo->prepare("SELECT status, COUNT(*) FROM applications WHERE student_id=? GROUP BY status");
+$totals->execute([$user_id]);
+$counts = $totals->fetchAll(PDO::FETCH_KEY_PAIR);
+foreach (['submitted'=>'Application Sent','under_review'=>'Under Review','interview'=>'Interview Scheduled','accepted'=>'Accepted'] as $key=>$label) {
+    $progress[$key] = $counts[$label] ?? 0;
+}
+
 $ojt_info = [
     'start_date' => null,
     'end_date' => null,
@@ -141,7 +149,7 @@ try {
     
     if ($table_check > 0) {
         // Check if user has any applications
-        $app_check = $pdo->prepare("SELECT COUNT(*) FROM applications WHERE user_id = ?");
+        $app_check = $pdo->prepare("SELECT COUNT(*) FROM applications WHERE student_id = ?");
         $app_check->execute([$user_id]);
         $has_applications = $app_check->fetchColumn() > 0;
 
@@ -152,7 +160,7 @@ try {
             $ojt_stmt = $pdo->prepare("
                 SELECT start_date, end_date 
                 FROM applications 
-                WHERE user_id = ? AND status = 'accepted' 
+                WHERE student_id = ? AND status = 'accepted' 
                 ORDER BY end_date DESC 
                 LIMIT 1
             ");
@@ -165,8 +173,13 @@ try {
                 $ojt_info['start_date'] = $ojt_result['start_date'];
                 $ojt_info['end_date'] = $ojt_result['end_date'];
                 
-                // Calculate progress (same as before)
-                // ...
+                $start = new DateTimeImmutable($ojt_result['start_date']);
+                $end = new DateTimeImmutable($ojt_result['end_date']);
+                $duration = max(1, (int)$start->diff($end)->format('%r%a') + 1);
+                $elapsed = min($duration, max(0, (int)$start->diff(new DateTimeImmutable('today'))->format('%r%a')));
+                $ojt_info['days_completed'] = $elapsed;
+                $ojt_info['days_remaining'] = $duration - $elapsed;
+                $ojt_info['percentage_complete'] = round(100 * $elapsed / $duration);
             }
         }
     }
@@ -665,7 +678,7 @@ try {
                     </a>
                 </li>
                 <li class="nav-item mt-3">
-                    <a href="login.php" class="nav-link logout-link">
+                    <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>
@@ -683,7 +696,6 @@ try {
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li><a class="dropdown-item" href="profile.php">Profile</a></li>
-                        <li><a class="dropdown-item" href="#">Settings</a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item text-danger" href="logout.php">Logout</a></li>
                     </ul>
@@ -705,7 +717,7 @@ try {
                                         stroke-dashoffset="calc(251.2 - (251.2 * <?= $profile_complete ?>) / 100)"></circle>
                             </svg>
                             <div class="progress-text"><?= $profile_complete ?>%</div>
-                        </div>
+                        </div><p class="text-center"><?= $loggedHours ?> hours submitted</p>
                         <p class="text-white small mt-2 mb-0">Profile Completion</p>
                     </div>
                 </div>
@@ -840,10 +852,10 @@ try {
                                                 <i class="fas fa-ellipsis-v"></i>
                                             </button>
                                             <ul class="dropdown-menu dropdown-menu-end">
-                                                <li><a class="dropdown-item" href="apply.php?company_id=<?= $company['id'] ?>">Apply Now</a></li>
-                                                <li><a class="dropdown-item" href="company_details.php?id=<?= $company['id'] ?>">View Details</a></li>
+                                                <li><a class="dropdown-item" href="applications.php?company_id=<?= $company['id'] ?>">Apply Now</a></li>
+                                                <li><a class="dropdown-item" href="company_detail.php?id=<?= $company['id'] ?>">View Details</a></li>
                                                 <li><hr class="dropdown-divider"></li>
-                                                <li><a class="dropdown-item text-danger" href="bookmark_action.php?action=remove&company_id=<?= $company['id'] ?>">Remove Bookmark</a></li>
+                                                <li><form action="bookmark.php" method="post"><input type="hidden" name="company_id" value="<?= $company['id'] ?>"><button class="dropdown-item text-danger" name="remove_bookmark">Remove Bookmark</button></form></li>
                                             </ul>
                                         </div>
                                     </div>
@@ -882,7 +894,7 @@ try {
                                             <p class="small text-muted mb-1">
                                                 Applied <?= date('M j', strtotime($application['applied_date'])) ?>
                                             </p>
-                                            <a href="application_status.php?id=<?= $application['id'] ?>" class="btn btn-sm btn-outline-primary">
+                                            <a href="application-detail.php?id=<?= $application['id'] ?>" class="btn btn-sm btn-outline-primary">
                                                 View Status
                                             </a>
                                         </div>
@@ -1025,83 +1037,7 @@ try {
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
-             document.addEventListener('DOMContentLoaded', function() {
-            // Make quick action buttons clickable
-            document.querySelectorAll('.quick-action-btn').forEach(btn => {
-                btn.addEventListener('click', function() {
-                    const action = this.querySelector('h6').textContent;
-                    switch(action) {
-                        case 'Bookmark Listings':
-                            window.location.href = 'bookmark.php?bookmarked=true';
-                            break;
-                        case 'Apply for Internships':
-                            window.location.href = 'company.php';
-                            break;
-                        case 'Upload Documents':
-                            window.location.href = 'documents.php';
-                            break;
-                        case 'Track Progress':
-                            window.location.href = 'applications.php';
-                            break;
-                    }
-                });
-            });
-            
-            // Initialize tooltips
-            var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
-            var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
-                return new bootstrap.Tooltip(tooltipTriggerEl);
-                });
-            });
-            
-            // NEW: Update OJT progress daily
-            <?php if ($ojt_info['has_ojt']): ?>
-            function updateOJTProgress() {
-                const today = new Date();
-                const startDate = new Date('<?= $ojt_info['start_date'] ?>');
-                const endDate = new Date('<?= $ojt_info['end_date'] ?>');
-                
-                // Calculate days completed and remaining
-                let daysCompleted, daysRemaining, percentage;
-                
-                if (today < startDate) {
-                    // OJT hasn't started yet
-                    daysRemaining = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
-                    daysCompleted = 0;
-                    percentage = 0;
-                } else if (today > endDate) {
-                    // OJT has ended
-                    daysRemaining = 0;
-                    daysCompleted = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
-                    percentage = 100;
-                } else {
-                    // OJT in progress
-                    daysCompleted = Math.ceil((today - startDate) / (1000 * 60 * 60 * 24));
-                    daysRemaining = Math.ceil((endDate - today) / (1000 * 60 * 60 * 24));
-                    const totalDays = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
-                    percentage = Math.round((daysCompleted / totalDays) * 100);
-                }
-                
-                // Update the UI
-                document.querySelector('.ojt-days-value:first-child').textContent = daysCompleted;
-                document.querySelector('.ojt-days-value:last-child').textContent = daysRemaining;
-                document.querySelector('.ojt-progress-text').textContent = percentage + '%';
-                
-                // Update the progress circle
-                const circle = document.querySelector('.ojt-progress-fill');
-                if (circle) {
-                    const circumference = 251.2;
-                    const offset = circumference - (percentage / 100) * circumference;
-                    circle.style.strokeDashoffset = offset;
-                }
-            }
-            
-            // Update immediately and then daily
-            updateOJTProgress();
-            setInterval(updateOJTProgress, 86400000); // Update every 24 hours
-            <?php endif; ?>
-        });
+        document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
     </script>
 </body>
 </html>

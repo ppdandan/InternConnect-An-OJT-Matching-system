@@ -36,17 +36,19 @@ $success_message = '';
 // Get all resources based on user role
 $resources_query = "
     SELECT * FROM resources 
-    WHERE access_level IN ('all', ?)
+    WHERE access_level IN ('all', ?) OR ?='coordinator'
     ORDER BY created_at DESC
 ";
 
 $stmt = $pdo->prepare($resources_query);
-$stmt->execute([$role]);
+$stmt->execute([$role,$role]);
 $resources = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Handle form submissions (for coordinators)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $role === 'coordinator') {
-    if (isset($_POST['add_resource'])) {
+    $action = $_POST['action'] ?? '';
+    if (in_array($action,['add_resource','update_resource'],true)) {
+        $editing = $action === 'update_resource';
         try {
             $title = trim($_POST['title']);
             $description = trim($_POST['description']);
@@ -57,6 +59,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $role === 'coordinator') {
                 throw new Exception("Title and description are required.");
             }
             
+            if ($editing && empty($_FILES['resource_file']['name'])) {
+                $pdo->prepare('UPDATE resources SET title=?,description=?,access_level=? WHERE id=?')
+                    ->execute([$title,$description,$access_level,$_POST['resource_id']]);
+                header('Location: resources.php');
+                exit;
+            }
             // Handle file upload
             if (empty($_FILES['resource_file']['name'])) {
                 throw new Exception("Please select a file to upload.");
@@ -86,21 +94,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $role === 'coordinator') {
                 throw new Exception("Failed to upload file. Please try again.");
             }
             
-            // Insert resource into database
-            $stmt = $pdo->prepare("
-                INSERT INTO resources 
-                (title, description, file_path, file_type, access_level, created_at)
-                VALUES (?, ?, ?, ?, ?, NOW())
-            ");
-            $stmt->execute([
-                $title,
-                $description,
-                'uploads/resources/' . $unique_name,
-                $file_type,
-                $access_level
-            ]);
-            
-            $_SESSION['success_message'] = "Resource added successfully!";
+            $values = [$title,$description,'uploads/resources/'.$unique_name,$file_type,$access_level];
+            if ($editing) {
+                $values[] = $_POST['resource_id'];
+                $sql = 'UPDATE resources SET title=?, description=?, file_path=?, file_type=?, access_level=? WHERE id=?';
+            } else {
+                $sql = 'INSERT INTO resources (title,description,file_path,file_type,access_level) VALUES (?,?,?,?,?)';
+            }
+            $pdo->prepare($sql)->execute($values);
+            $_SESSION['success_message'] = 'Resource saved.';
             header("Location: resources.php");
             exit;
             
@@ -463,6 +465,10 @@ if (isset($_SESSION['success_message'])) {
                 <img src="img/IC-logo.png" alt="InternConnect Logo" width="80%">
             </div>
             <ul class="nav-menu px-3">
+                <?php if ($role === 'coordinator'): ?>
+                <li><a class="nav-link" href="coordinator-dashboard.php">Dashboard</a></li>
+                <li><a class="nav-link active" href="resources.php">Resources</a></li>
+                <?php else: ?>
                 <li class="nav-item">
                     <a href="std_dashboard.php" class="nav-link">
                         <i class="fas fa-home"></i>
@@ -523,6 +529,7 @@ if (isset($_SESSION['success_message'])) {
                         <span>Profile</span>
                     </a>
                 </li>
+                <?php endif; ?>
                 <li class="nav-item mt-3">
                     <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
@@ -542,8 +549,7 @@ if (isset($_SESSION['success_message'])) {
                         <i class="fas fa-user-circle me-1"></i> <?php echo htmlspecialchars($user_name); ?>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end">
-                        <li><a class="dropdown-item" href="profile.php">Profile</a></li>
-                        <li><a class="dropdown-item" href="#">Settings</a></li>
+                        <li><a class="dropdown-item" href="<?= $role === 'coordinator' ? 'coordinator-profile.php' : 'profile.php' ?>">Profile</a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item text-danger" href="logout.php">Logout</a></li>
                     </ul>
@@ -657,7 +663,7 @@ if (isset($_SESSION['success_message'])) {
                                     <p class="card-text text-muted"><?php echo htmlspecialchars($resource['description']); ?></p>
                                 </div>
                                 <div class="card-footer bg-transparent">
-                                    <a href="<?php echo htmlspecialchars($resource['file_path']); ?>" class="btn btn-outline-primary w-100 mb-2" download>
+                                    <a href="attachment.php?kind=resource&id=<?= (int)$resource['id'] ?>" class="btn btn-outline-primary w-100 mb-2" download>
                                         <i class="fas fa-download me-2"></i> Download
                                     </a>
                                     <?php if ($role === 'coordinator'): ?>

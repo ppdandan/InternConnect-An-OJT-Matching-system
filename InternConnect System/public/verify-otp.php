@@ -2,15 +2,12 @@
 require_once __DIR__.'/../config/config.php';
 secureSessionStart();
 
-// Debug: Check what's in session
-error_log("Session at start: " . print_r($_SESSION, true));
 
 $pdo = getDBConnection();
 $error = '';
 
 // If no pending user, redirect to login
 if (!isset($_SESSION['pending_user_id']) || !isset($_SESSION['otp_sent'])) {
-    error_log("No pending user or OTP in session - redirecting to login");
     header("Location: login.php");
     exit;
 }
@@ -31,14 +28,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = "OTP expired. Please login again.";
     } else {
         // OTP valid - log user in
+        session_regenerate_id(true);
         $_SESSION['user_id'] = $user['id'];
         $_SESSION['user_name'] = $user['name'];
         $_SESSION['role'] = $user['role']; 
         $_SESSION['user_email'] = $user['email'];
         $_SESSION['user_program'] = $user['program'];
 
-        // Debug: Check session before redirect
-        error_log("Session before redirect: " . print_r($_SESSION, true));
 
         // Clear OTP fields in database
         $stmt = $pdo->prepare("UPDATE users SET otp_code = NULL, otp_expiration = NULL WHERE id = ?");
@@ -48,13 +44,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($_SESSION['pending_user_id'], $_SESSION['otp_sent'], $_SESSION['pre_login_data']);
 
         // Right before the redirect in verify-otp.php
-        error_log("OTP Verification Successful - Session Data:");
-        error_log(print_r($_SESSION, true));
-        error_log("Attempting redirect to: " . ($user['role'] === 'student' ? 'std_dashboard.php' : 'coordinator-dashboard.php'));
 
-        // Debug: Verify redirect URL
         $redirectUrl = ($user['role'] === 'student') ? 'std_dashboard.php' : 'coordinator-dashboard.php';
-        error_log("Attempting redirect to: " . $redirectUrl);
 
         // Redirect based on role
         header("Location: " . $redirectUrl);
@@ -90,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <body>
   <div class="otp-container">
     <h4 class="mb-3">OTP Verification</h4>
-    <p class="text-muted">An OTP has been sent to your registered email.</p>
+    <p class="text-muted">Local demo only. Enter the code shown below.</p>
 
     <?php if ($error): ?>
       <div class="alert alert-danger"><?= htmlspecialchars($error) ?></div>

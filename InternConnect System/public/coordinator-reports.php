@@ -45,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
                 
             case 'get_department_reports':
                 // First get the coordinator's department
-                $stmt = $pdo->prepare("SELECT department FROM coordinators WHERE coordinator_id = ?");
+                $stmt = $pdo->prepare("SELECT program AS department FROM users WHERE id = ?");
                 $stmt->execute([$coordinator_id]);
                 $coordinator = $stmt->fetch(PDO::FETCH_ASSOC);
                 
@@ -57,8 +57,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
                 // Get all reports from coordinators in the same department
                 $stmt = $pdo->prepare("SELECT cr.*, c.name as coordinator_name 
                                       FROM coordinator_reports cr
-                                      JOIN coordinators c ON cr.coordinator_id = c.coordinator_id
-                                      WHERE c.department = ? AND cr.coordinator_id != ?
+                                      JOIN users c ON cr.coordinator_id = c.id
+                                      WHERE cr.status != 'draft' AND c.program = ? AND cr.coordinator_id != ?
                                       ORDER BY cr.submission_date DESC");
                 $stmt->execute([$coordinator['department'], $coordinator_id]);
                 $reports = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -76,7 +76,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
     }
 }
 
-// Handle POST requests (create/update/delete)
+if (str_starts_with($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) {
+    $_POST = json_decode(file_get_contents('php://input'), true) ?: [];
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     header('Content-Type: application/json');
     
@@ -112,9 +114,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 
                 // Handle file uploads
                 if (!empty($_FILES['attachments'])) {
-                    $uploadDir = 'uploads/reports/';
+                    $uploadDir = __DIR__ . '/../uploads/reports/';
                     if (!file_exists($uploadDir)) {
-                        mkdir($uploadDir, 0777, true);
+                        mkdir($uploadDir, 0700, true);
                     }
                     
                     foreach ($_FILES['attachments']['tmp_name'] as $key => $tmp_name) {
@@ -123,11 +125,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         $fileType = $_FILES['attachments']['type'][$key];
                         $fileSize = $_FILES['attachments']['size'][$key];
                         
-                        if (move_uploaded_file($tmp_name, $filePath)) {
+                        if (!move_uploaded_file($tmp_name, $filePath)) throw new RuntimeException('Upload failed'); else {
                             $stmt = $pdo->prepare("INSERT INTO report_attachments 
                                                   (report_id, file_name, file_path, file_type, file_size) 
                                                   VALUES (?, ?, ?, ?, ?)");
-                            $stmt->execute([$report_id, $fileName, $filePath, $fileType, $fileSize]);
+                            $stmt->execute([$report_id, $fileName, 'uploads/reports/'.basename($filePath), $fileType, $fileSize]);
                         }
                     }
                 }
@@ -161,7 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 ]);
                 
                 if ($stmt->rowCount() === 0) {
-                    $pdo->rollBack();
+                    if ($pdo->inTransaction()) $pdo->rollBack();
                     echo json_encode(['success' => false, 'error' => 'Report not found or update failed']);
                     exit;
                 }
@@ -179,7 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $pdo->beginTransaction();
                 
                 // First delete attachments
-                $stmt = $pdo->prepare("DELETE FROM report_attachments WHERE report_id = ?");
+                $stmt = $pdo->prepare("DELETE FROM report_attachments WHERE report_id = ? AND report_id IN (SELECT report_id FROM coordinator_reports WHERE coordinator_id = ".(int)$coordinator_id.")");
                 $stmt->execute([$_POST['report_id']]);
                 
                 // Then delete the report
@@ -196,7 +198,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 exit;
         }
     } catch (Exception $e) {
-        $pdo->rollBack();
+        if ($pdo->inTransaction()) $pdo->rollBack();
         echo json_encode(['success' => false, 'error' => 'Database error: ' . $e->getMessage()]);
         exit;
     }
@@ -601,7 +603,7 @@ $coordinator = $stmt->fetch(PDO::FETCH_ASSOC);
                     </a>
                 </li>
                 <li class="nav-item mt-3">
-                    <a href="login.php" class="nav-link logout-link">
+                    <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>
@@ -673,16 +675,16 @@ $coordinator = $stmt->fetch(PDO::FETCH_ASSOC);
                     <div class="card-body">
                         <p>Standard templates for different report types:</p>
                         <ul>
-                            <li><a href="#">Monthly Report Template</a></li>
-                            <li><a href="#">Weekly Progress Template</a></li>
-                            <li><a href="#">Annual Report Template</a></li>
-                            <li><a href="#">Special Event Template</a></li>
+                            <li><button class="btn btn-primary template" type="button">Monthly Report Template</button></li>
+                            <li><button class="btn btn-primary template" type="button">Weekly Progress Template</button></li>
+                            <li><button class="btn btn-primary template" type="button">Annual Report Template</button></li>
+                            <li><button class="btn btn-primary template" type="button">Special Event Template</button></li>
                         </ul>
                     </div>
                 </div>
             </div>
             
-            <div class="modal" id="reportModal" style="display: none;">
+            <dialog id="reportModal" style="width:min(92%,800px);border:0;border-radius:14px">
                 <div class="modal-content" style="background: white; padding: 20px; border-radius: 8px; max-width: 800px; margin: 20px auto;">
                     <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
                         <h2>Create New Report</h2>
@@ -738,250 +740,11 @@ $coordinator = $stmt->fetch(PDO::FETCH_ASSOC);
                         </form>
                     </div>
                 </div>
-            </div>
+            </dialog>
         </div>
     </div>    
 
 
-    <script>
-        let currentCoordinatorId = 1; 
-        let reportsData = [];
-        
-        document.addEventListener('DOMContentLoaded', function() {
-            loadReports();
-            setupEventListeners();
-        });
-        
-        function setupEventListeners() {
-            document.querySelectorAll('.tab').forEach(tab => {
-                tab.addEventListener('click', () => {
-                    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-                    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-                    
-                    tab.classList.add('active');
-                    const tabId = tab.getAttribute('data-tab');
-                    document.getElementById(tabId).classList.add('active');
-                    
-                    if (tabId === 'department-reports') {
-                        loadDepartmentReports();
-                    }
-                });
-            });
-            
-            document.getElementById('reportFilter').addEventListener('change', function() {
-                filterReports(this.value);
-            });
-            
-        }
-        
-        async function loadReports() {
-            try {
-                const response = await fetch('api/reports.php?action=get_reports&coordinator_id=' + currentCoordinatorId);
-                
-                if (!response.ok) {
-                    throw new Error('Network response was not ok');
-                }
-                
-                const data = await response.json();
-                
-                if (data.error) {
-                    showError(data.error);
-                    return;
-                }
-                
-                reportsData = data;
-                displayReports(data);
-                
-                document.getElementById('loadingIndicator').style.display = 'none';
-                document.getElementById('mainContent').style.display = 'block';
-            } catch (error) {
-                showError('Failed to load reports: ' + error.message);
-                console.error('Error:', error);
-            }
-        }
-        
-        async function loadDepartmentReports() {
-            try {
-                const response = await fetch('api/reports.php?action=get_department_reports&coordinator_id=' + currentCoordinatorId);
-                const data = await response.json();
-                
-                if (data.error) {
-                    showError(data.error);
-                    return;
-                }
-                
-                console.log('Department reports:', data);
-            } catch (error) {
-                showError('Failed to load department reports: ' + error.message);
-            }
-        }
-        
-        function displayReports(reports) {
-            const tbody = document.getElementById('reportsTableBody');
-            tbody.innerHTML = '';
-            
-            if (reports.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center;">No reports found</td></tr>';
-                return;
-            }
-            
-            reports.forEach(report => {
-                const row = document.createElement('tr');
-                
-                const subDate = new Date(report.submission_date);
-                const deadlineDate = new Date(report.deadline_date);
-                
-                const statusClass = `status-${report.status.toLowerCase().replace(' ', '_')}`;
-                
-                let actions = '';
-                if (report.status === 'draft') {
-                    actions = `
-                        <button class="btn btn-primary" onclick="viewReport(${report.report_id})">View</button>
-                        <button class="btn btn-warning" onclick="editReport(${report.report_id})">Edit</button>
-                        <button class="btn btn-danger" onclick="deleteReport(${report.report_id})">Delete</button>
-                    `;
-                } else {
-                    actions = `
-                        <button class="btn btn-primary" onclick="viewReport(${report.report_id})">View</button>
-                        ${report.status === 'submitted' ? `<button class="btn btn-secondary" onclick="withdrawReport(${report.report_id})">Withdraw</button>` : ''}
-                    `;
-                }
-                
-                row.innerHTML = `
-                    <td>${report.title}</td>
-                    <td>${report.report_type.charAt(0).toUpperCase() + report.report_type.slice(1)}</td>
-                    <td>${subDate.toLocaleDateString()}</td>
-                    <td>${deadlineDate.toLocaleDateString()}</td>
-                    <td><span class="status-badge ${statusClass}">${report.status.replace('_', ' ')}</span></td>
-                    <td class="action-buttons">${actions}</td>
-                `;
-                
-                tbody.appendChild(row);
-            });
-        }
-        
-        function filterReports(status) {
-            if (status === 'all') {
-                displayReports(reportsData);
-            } else {
-                const filtered = reportsData.filter(report => 
-                    report.status.toLowerCase() === status.toLowerCase()
-                );
-                displayReports(filtered);
-            }
-        }
-        
-        function viewReport(reportId) {
-            const report = reportsData.find(r => r.report_id == reportId);
-            if (report) {
-                alert(`Viewing report: ${report.title}\nStatus: ${report.status}\n\n${report.report_content}`);
-            }
-        }
-        
-        function editReport(reportId) {
-            const report = reportsData.find(r => r.report_id == reportId);
-            if (report && report.status === 'draft') {
-                document.getElementById('reportTitle').value = report.title;
-                document.getElementById('reportType').value = report.report_type;
-                document.getElementById('deadlineDate').value = report.deadline_date.split(' ')[0];
-                document.getElementById('reportContent').value = report.report_content;
-                document.getElementById('reportStatus').value = 'draft';
-                
-                document.getElementById('reportForm').dataset.reportId = reportId;
-                
-                document.getElementById('reportModal').style.display = 'block';
-            }
-        }
-        
-        async function deleteReport(reportId) {
-            if (confirm('Are you sure you want to delete this report?')) {
-                try {
-                    const response = await fetch('api/reports.php', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                        },
-                        body: JSON.stringify({
-                            action: 'delete_report',
-                            report_id: reportId,
-                            coordinator_id: currentCoordinatorId
-                        })
-                    });
-                    
-                    const result = await response.json();
-                    
-                    if (result.success) {
-                        // Remove from local data and refresh display
-                        reportsData = reportsData.filter(r => r.report_id != reportId);
-                        displayReports(reportsData);
-                    } else {
-                        showError(result.error || 'Failed to delete report');
-                    }
-                } catch (error) {
-                    showError('Error deleting report: ' + error.message);
-                }
-            }
-        }
-        
-        // Show error message
-        function showError(message) {
-            const errorContainer = document.getElementById('errorContainer');
-            errorContainer.textContent = message;
-            errorContainer.style.display = 'block';
-            
-            // Hide loading indicator
-            document.getElementById('loadingIndicator').style.display = 'none';
-        }
-        
-        // Form submission handler (updated for both create and update)
-        document.getElementById('reportForm').addEventListener('submit', async function(e) {
-            e.preventDefault();
-            
-            const formData = {
-                title: document.getElementById('reportTitle').value,
-                type: document.getElementById('reportType').value,
-                deadline: document.getElementById('deadlineDate').value,
-                content: document.getElementById('reportContent').value,
-                status: document.getElementById('reportStatus').value,
-                coordinator_id: currentCoordinatorId
-            };
-            
-            const isUpdate = this.dataset.reportId;
-            const action = isUpdate ? 'update_report' : 'create_report';
-            
-            try {
-                const response = await fetch('api/reports.php', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({
-                        action: action,
-                        report_id: isUpdate,
-                        ...formData
-                    })
-                });
-                
-                const result = await response.json();
-                
-                if (result.error) {
-                    showError(result.error);
-                    return;
-                }
-                
-                // Refresh reports
-                await loadReports();
-                
-                // Close modal and reset form
-                document.getElementById('reportModal').style.display = 'none';
-                this.reset();
-                this.removeAttribute('data-report-id');
-                document.getElementById('attachmentPreview').innerHTML = '';
-                
-            } catch (error) {
-                showError('Error saving report: ' + error.message);
-            }
-        });
-    </script>
+    <script src="assets/reports.js"></script>
 </body>
 </html>

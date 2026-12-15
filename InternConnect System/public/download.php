@@ -7,6 +7,9 @@ if (!isset($_GET['file']) || !isset($_SESSION['user_id'])) {
     exit;
 }
 
+$owner = getDBConnection()->prepare("SELECT id FROM documents WHERE student_id=? AND file_path=?");
+$owner->execute([$_SESSION["user_id"],basename($_GET["file"])]);
+if (!$owner->fetchColumn()) { http_response_code(404); exit; }
 $file_path = __DIR__ . '/../uploads/documents/' . basename($_GET['file']);
 $doc_type = $_GET['type'] ?? 'document';
 

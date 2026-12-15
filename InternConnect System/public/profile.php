@@ -380,12 +380,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             stroke: var(--light-gray);
         }
 
-        .progress-fill {
-            stroke: var(--primary-color);
-            stroke-dasharray: 283;
-            stroke-dashoffset: calc(283 - (283 * <?php echo ($profile['completed_hours'] / 60) * 100 ?>) / 100);
-            transition: stroke-dashoffset 0.5s ease;
-        }
 
         .progress-text {
             position: absolute;
@@ -515,7 +509,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     </a>
                 </li>
                 <li class="nav-item mt-3">
-                    <a href="login.php" class="nav-link logout-link">
+                    <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>

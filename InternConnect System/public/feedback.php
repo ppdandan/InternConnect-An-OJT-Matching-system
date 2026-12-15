@@ -22,7 +22,7 @@ try {
         SELECT f.id, c.name AS company, f.rating, f.status, f.created_at AS date
         FROM feedback f
         JOIN companies c ON f.company_id = c.id
-        WHERE f.user_id = ?
+        WHERE f.student_id = ?
         ORDER BY f.created_at DESC
     ");
     $stmt->execute([$user_id]);
@@ -59,7 +59,7 @@ try {
         SELECT c.id, c.name 
         FROM companies c
         JOIN applications a ON c.id = a.company_id
-        WHERE a.user_id = ? AND a.status = 'approved'
+        WHERE a.student_id = ? AND a.status = 'Accepted'
     ");
     $stmt->execute([$user_id]);
     $companies = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -82,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 $stmt = $pdo->prepare("
                     INSERT INTO feedback (
-                        user_id, company_id, rating, positive_comments, 
+                        student_id, company_id, rating, positive_comments, 
                         improvement_comments, would_recommend, is_anonymous
                     ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 ");
@@ -511,7 +511,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     </a>
                 </li>
                 <li class="nav-item mt-3">
-                    <a href="login.php" class="nav-link logout-link">
+                    <a href="logout.php" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>
@@ -530,9 +530,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li><a class="dropdown-item" href="profile.php">Profile</a></li>
-                        <li><a class="dropdown-item" href="#">Settings</a></li>
                         <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item text-danger" href="login.php">Logout</a></li>
+                        <li><a class="dropdown-item text-danger" href="logout.php">Logout</a></li>
                     </ul>
                 </div>
             </div>
